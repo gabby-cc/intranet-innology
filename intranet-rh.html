@@ -493,54 +493,73 @@
                 </button>
             </div>
 
-            <div class="interview-layout">
-                
-                <!-- 1. Calendario Ocupando Todo el Ancho -->
-                <div class="calendar-card">
-                    <div class="calendar-header-controls">
-                        <button id="btn-prev-month" class="btn-icon" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&lt;</button>
-                        <h2 id="calendar-month-year" style="font-family: var(--font-serif); font-size: 1.5rem; margin: 0;">Mes Año</h2>
-                        <button id="btn-next-month" class="btn-icon" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&gt;</button>
+                        <div class="interview-layout">
+
+                <!-- 1. Calendario -->
+                <div class="table-container" style="margin-bottom: 0;">
+                    <div class="cal-barra">
+                        <button id="btn-prev-month" class="cal-flecha" aria-label="Mes anterior">&lt;</button>
+                        <h2 id="calendar-month-year" class="cal-titulo">Mes Año</h2>
+                        <button id="btn-next-month" class="cal-flecha" aria-label="Mes siguiente">&gt;</button>
                     </div>
-                    <div class="calendar-grid" id="calendar-grid">
-                        <!-- Los días se generan con JS -->
+                    <div class="cal-leyenda">
+                        <span><i style="background: var(--primary-red);"></i>Trainee</span>
+                        <span><i style="background: #3B82F6;"></i>JCF</span>
+                    </div>
+                    <div class="cal-contenedor">
+                        <div class="cal-mes" id="calendar-grid"></div>
                     </div>
                 </div>
 
-                <!-- 2. Tabla de Entrevistas (Próximas Entrevistas) -->
-                <div class="interview-table-container">
-                    <div class="interview-table-filters">
-                        <input type="text" id="filter-entrevista-nombre" placeholder="Buscar por candidato..." class="filter-input" style="flex:1;">
-                        <select id="filter-entrevista-tipo" class="filter-select">
+                <!-- 2. Filtros (entre el calendario y el listado) -->
+                <div class="table-container" style="margin-bottom: 0;">
+                    <div class="table-filters" style="flex-wrap: wrap;">
+                        <input type="text" id="filter-entrevista-nombre" class="filter-input" placeholder="Buscar por candidato" style="min-width: 240px;">
+                        <select id="filter-entrevista-tipo" class="filter-select" style="width: 170px;">
                             <option value="todos">Todos los tipos</option>
                             <option value="Trainee">Trainee</option>
                             <option value="JCF">JCF</option>
                         </select>
-                        <select id="filter-entrevista-estado" class="filter-select">
-                            
-                        <option value="Programada">Programada</option>
-                        <option value="Realizada">Realizada</option>
-                        <option value="Cancelada">Cancelada</option>
-                        <option value="No asistio">No asistió</option>
+                        <select id="filter-entrevista-estado" class="filter-select" style="width: 170px;">
+                            <option value="todos">Todos los estados</option>
+                            <option value="Programada">Programada</option>
+                            <option value="Realizada">Realizada</option>
+                            <option value="Cancelada">Cancelada</option>
+                            <option value="No asistio">No asistió</option>
                         </select>
-                        <input type="date" id="filter-entrevista-fecha" class="filter-select" style="width: 160px;">
+                        <div class="filtros-fecha">
+                            Del <input type="date" id="filter-entrevista-desde" class="filter-input">
+                            al <input type="date" id="filter-entrevista-hasta" class="filter-input">
+                        </div>
+                        <button class="btn-secondary" id="btn-limpiar-filtros-entrevistas">Limpiar</button>
                     </div>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Candidato</th>
-                                <th>Tipo</th>
-                                <th>Fecha</th>
-                                <th>Hora</th>
-                                <th>Modalidad</th>
-                                <th>Estado</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody id="interviews-tbody">
-                            <!-- Se llena con JS -->
-                        </tbody>
-                    </table>
+                </div>
+
+                <!-- 3. Listado -->
+                <div class="table-container" style="margin-bottom: 0;">
+                    <div class="table-filters" style="justify-content: space-between;">
+                        <h3 style="font-size: 1.05rem;">Listado de entrevistas</h3>
+                        <select id="entrevistas-listado" class="filter-select" style="width: 220px;">
+                            <option value="periodo">Periodo que se muestra</option>
+                            <option value="proximas">Próximas</option>
+                            <option value="todas">Todas</option>
+                        </select>
+                    </div>
+                    <div style="overflow-x: auto;">
+                        <table class="tickets-table" style="min-width: 1000px;">
+                            <thead>
+                                <tr>
+                                    <th>Candidato</th><th>Tipo</th><th>Fecha</th><th>Hora</th>
+                                    <th>Modalidad</th><th>Enlace</th><th>Estado</th><th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="interviews-tbody"></tbody>
+                        </table>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #E5E7EB;">
+                        <span id="interviews-pagination-info" style="font-size: 0.85rem; color: var(--text-light);">Mostrando 0 de 0 registros</span>
+                        <div id="interviews-pagination" style="display: flex; gap: 5px;"></div>
+                    </div>
                 </div>
             </div>
 
@@ -611,6 +630,35 @@
                     <div class="modal-footer">
                         <button class="btn-secondary" id="btn-cancelar-modal-interview">Cancelar</button>
                         <button class="btn-primary" style="width: auto;" id="btn-guardar-interview">Guardar Entrevista</button>
+                    </div>
+                </div>
+            </div>
+
+                        <!-- MODAL: DETALLE DE ENTREVISTA -->
+            <div class="modal-overlay" id="interview-detail-modal">
+                <div class="modal-content" style="max-width: 560px; max-height: 90vh; overflow-y: auto;">
+                    <div class="modal-header">
+                        <h2 id="edet-titulo">Entrevista</h2>
+                        <button class="modal-close" id="btn-cerrar-detalle-entrevista">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        <p style="margin-bottom: 14px;"><span class="badge-status" id="edet-estatus">-</span></p>
+                        <p class="exp-dato"><span>Tipo:</span> <strong id="edet-tipo">-</strong></p>
+                        <p class="exp-dato"><span>Entrevista:</span> <strong id="edet-filtro">-</strong></p>
+                        <p class="exp-dato"><span>Fecha:</span> <strong id="edet-fecha">-</strong></p>
+                        <p class="exp-dato"><span>Hora:</span> <strong id="edet-hora">-</strong></p>
+                        <p class="exp-dato"><span>Modalidad:</span> <strong id="edet-modalidad">-</strong></p>
+                        <p class="exp-dato"><span>Enlace de Meet:</span> <strong id="edet-enlace">-</strong></p>
+                        <p class="exp-dato"><span>Observaciones:</span></p>
+                        <p id="edet-observaciones" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6; white-space: pre-wrap;"></p>
+                    </div>
+                    <div class="modal-footer" style="flex-wrap: wrap;">
+                        <div style="display: flex; gap: 8px; margin-right: auto; flex-wrap: wrap;">
+                            <button class="btn-secondary" id="btn-entrevista-editar">Editar</button>
+                            <button class="btn-secondary" id="btn-entrevista-realizada">Marcar como realizada</button>
+                            <button class="btn-peligro" id="btn-entrevista-cancelar">Cancelar entrevista</button>
+                        </div>
+                        <button class="btn-primary" style="width: auto;" id="btn-detalle-entrevista-cerrar">Cerrar</button>
                     </div>
                 </div>
             </div>
