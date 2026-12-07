@@ -28,6 +28,7 @@ const ESTATUS_ACTIVOS = ['activo', 'activa', 'active', '1'];
 const MOD_TICKETS = 'Tickets';          // atender tickets (ver y trabajar los asignados)
 const MOD_ADMIN   = 'Administración';   // ver todos los tickets, asignar, cerrar, usuarios, horas y reportes
 const MOD_RH      = 'RH';               // módulo de Recursos Humanos
+const MOD_COMERCIAL = 'Comercial';      // panel de Gestión Comercial (clientes, alianzas, reuniones...)
 
 // Los clientes no tienen rol: su acceso es siempre su área de tickets.
 const MODULOS_CLIENTE = [MOD_TICKETS];

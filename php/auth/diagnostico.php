@@ -253,6 +253,13 @@ if (isset($errorConexion)) {
             count($faltan006) === 0 ? 'Están las tablas y columnas que usan.'
                 : 'Faltan: ' . implode(', ', $faltan006) . '. Ejecuta sql/006_modulos_restantes.sql.');
 
+        $colsClave = columnasFaltantes($conexion, 'notificaciones_ticket', ['clave']);
+        if ($colsClave !== null) {
+            anotar('Recordatorios de reuniones (sql/007)', $colsClave === [] ? 'ok' : 'aviso',
+                $colsClave === [] ? 'Columna notificaciones_ticket.clave lista.'
+                    : 'Falta notificaciones_ticket.clave: los recordatorios de hoy/mañana no se crean. Ejecuta sql/007_notificaciones_recordatorios.sql.');
+        }
+
         $raizStorage = __DIR__ . '/../../storage';
         $escribible = is_dir($raizStorage) ? is_writable($raizStorage) : is_writable(dirname($raizStorage));
         anotar('Carpeta /storage (adjuntos y documentos)', $escribible ? 'ok' : 'error',

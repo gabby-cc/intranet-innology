@@ -33,13 +33,14 @@ export class EntrevistaModel {
             .sort((a, b) => b.filtro - a.filtro);
     }
 
-    filtrar({ texto = '', tipo = 'todos', estatus = 'todos', fecha = '' } = {}) {
+    filtrar({ texto = '', tipo = 'todos', estatus = 'todos', desde = '', hasta = '' } = {}) {
         const buscar = texto.toLowerCase().trim();
         return this.lista.filter((e) => {
             if (buscar && !e.candidato_nombre.toLowerCase().includes(buscar)) return false;
             if (tipo !== 'todos' && e.tipo !== tipo) return false;
             if (estatus !== 'todos' && e.estatus !== estatus) return false;
-            if (fecha && e.fecha !== fecha) return false;
+            if (desde && e.fecha < desde) return false;
+            if (hasta && e.fecha > hasta) return false;
             return true;
         });
     }

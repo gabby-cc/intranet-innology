@@ -3,20 +3,13 @@ import { ESTATUS } from '../models/EntrevistaModel.js';
 
 const $ = (id) => document.getElementById(id);
 
-const MESES = [
-    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-];
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 function esc(texto) {
-    return String(texto ?? '').replace(/[&<>"']/g, (c) => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-    }[c]));
+    return String(texto ?? '').replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
 }
 
 function claseBadge(estatus) {
@@ -25,38 +18,43 @@ function claseBadge(estatus) {
     return 'badge-status espera';
 }
 
-const hoyISO = () => new Date().toLocaleDateString('en-CA');
+export const hoyISO = () => new Date().toLocaleDateString('en-CA');
 
-const ICONO_EDITAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+const abrirOverlay = (el) => {
+    if (!el) return;
+    el.classList.add('active');
+    Object.assign(el.style, { display: 'flex', opacity: '1', visibility: 'visible' });
+};
+const cerrarOverlay = (el) => {
+    if (!el) return;
+    el.classList.remove('active');
+    Object.assign(el.style, { display: '', opacity: '', visibility: '' });
+};
+
+const ICONO_EDITAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
 const ESTILO_BTN_EDITAR = 'padding: 6px 12px; background: var(--primary-red); color: white; border-radius: 6px; font-size: 0.8rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;';
+const ESTILO_BTN_CONSULTAR = 'padding: 8px 14px; background: var(--primary-red); color: white; border-radius: 6px; font-weight: 600; font-size: 0.8rem;';
 
 export class EntrevistaView {
     constructor() {
         this.grid = $('calendar-grid');
-        // 🔥 AHORA BUSCAMOS LOS NUEVOS IDS
-        this.mesAnio = document.getElementById('rh-calendar-month-year');
-        this.btnPrev = document.getElementById('rh-btn-prev-month');
-        this.btnNext = document.getElementById('rh-btn-next-month');
-        
+        // En intranet.html el calendario general ya usa "calendar-month-year"/"btn-prev-month", por eso RH lleva "rh-"
+        this.mesAnio = $('rh-calendar-month-year');
         this.tbody = $('interviews-tbody');
         this.modal = $('interview-modal');
+        this.detalle = $('interview-detail-modal');
         this.titulo = $('interview-modal-title');
         this.btnGuardar = $('btn-guardar-interview');
         this.grupoEnlace = $('group-enlace');
-
-        if (this.mesAnio) {
-            const ahora = new Date();
-            this.mesAnio.textContent = `${MESES[ahora.getMonth()]} ${ahora.getFullYear()}`;
-        }
-
-        this._onCambiarMesCb = null;
-        this._onCerrarModalCb = null;
+        this.pagInfo = $('interviews-pagination-info');
+        this.pagContenedor = $('interviews-pagination');
 
         this.filtros = {
             texto: $('filter-entrevista-nombre'),
             tipo: $('filter-entrevista-tipo'),
             estatus: $('filter-entrevista-estado'),
-            fecha: $('filter-entrevista-fecha'),
+            desde: $('filter-entrevista-desde'),
+            hasta: $('filter-entrevista-hasta'),
         };
 
         this.campos = {
@@ -70,81 +68,50 @@ export class EntrevistaView {
             observaciones: $('interview-observaciones'),
         };
 
+        // Paneles "Entrevistas" de los expedientes
         this.paneles = {
             Trainee: $('exp-panel-entrevistas'),
             JCF: $('exp-jcf-panel-entrevistas'),
         };
 
+        // El enlace solo se muestra si la entrevista es online
         this.campos.modalidad?.addEventListener('change', () => this.actualizarEnlace());
-
-        // Conectamos los botones con sus nuevos IDs
-        if (this.btnPrev) {
-            this.btnPrev.onclick = (e) => {
-                e.preventDefault();
-                if (this._onCambiarMesCb) this._onCambiarMesCb(-1);
-            };
-        }
-        if (this.btnNext) {
-            this.btnNext.onclick = (e) => {
-                e.preventDefault();
-                if (this._onCambiarMesCb) this._onCambiarMesCb(1);
-            };
-        }
-
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && this.modal?.classList.contains('active') && this._onCerrarModalCb) {
-                this._onCerrarModalCb();
-            }
-        });
     }
 
     actualizarEnlace() {
-        if (this.grupoEnlace && this.campos.modalidad) {
+        if (this.grupoEnlace) {
             this.grupoEnlace.style.display = this.campos.modalidad.value === 'Online' ? 'block' : 'none';
         }
     }
 
-    alClicNueva(cb) {
-        $('btn-nueva-entrevista')?.addEventListener('click', cb);
-    }
-
+    /* ---------- Eventos ---------- */
+    alClicNueva(cb) { $('btn-nueva-entrevista')?.addEventListener('click', cb); }
     alCambiarMes(cb) {
-        this._onCambiarMesCb = cb;
+        $('rh-btn-prev-month')?.addEventListener('click', () => cb(-1));
+        $('rh-btn-next-month')?.addEventListener('click', () => cb(1));
     }
-
     alClicCalendario(cb) {
         this.grid?.addEventListener('click', (e) => {
-            const chip = e.target.closest('.calendar-event-chip');
-            if (chip) {
-                cb('editar', { id: Number(chip.dataset.id) });
-                return;
-            }
-            const dia = e.target.closest('.calendar-day[data-fecha]');
-            if (dia) {
-                cb('nueva', { fecha: dia.dataset.fecha });
-            }
+            const chip = e.target.closest('.cal-evt');
+            if (chip) { cb('ver', { id: Number(chip.dataset.id) }); return; }
+            const dia = e.target.closest('.cal-dia[data-fecha]');
+            if (dia) cb('nueva', { fecha: dia.dataset.fecha });
         });
     }
-
     alCambiarFiltros(cb) {
-        Object.values(this.filtros).forEach((el) => {
+        [...Object.values(this.filtros), $('entrevistas-listado')].forEach((el) => {
             if (!el) return;
             el.addEventListener('input', cb);
             el.addEventListener('change', cb);
         });
     }
-
+    alLimpiarFiltros(cb) { $('btn-limpiar-filtros-entrevistas')?.addEventListener('click', cb); }
     alClicTabla(cb) {
         this.tbody?.addEventListener('click', (e) => {
-            const btn = e.target.closest('button[data-action="editar"]');
-            if (btn) cb('editar', { id: Number(btn.dataset.id) });
-        });
-        this.tbody?.addEventListener('change', (e) => {
-            const sel = e.target.closest('select[data-action="estatus"]');
-            if (sel) cb('estatus', { id: Number(sel.dataset.id), estatus: sel.value });
+            const btn = e.target.closest('button[data-action="ver"]');
+            if (btn) cb(Number(btn.dataset.id));
         });
     }
-
     alClicPaneles(cb) {
         Object.values(this.paneles).forEach((panel) => {
             panel?.addEventListener('click', (e) => {
@@ -158,128 +125,156 @@ export class EntrevistaView {
             });
         });
     }
-
     alCerrarModal(cb) {
-        this._onCerrarModalCb = cb;
-        ['btn-cerrar-modal-interview', 'btn-cancelar-modal-interview'].forEach((id) => {
-            $(id)?.addEventListener('click', cb);
-        });
-        this.modal?.addEventListener('click', (e) => {
-            if (e.target === this.modal) cb();
-        });
+        ['btn-cerrar-modal-interview', 'btn-cancelar-modal-interview'].forEach((id) => $(id)?.addEventListener('click', cb));
+        this.modal?.addEventListener('click', (e) => { if (e.target === this.modal) cb(); });
     }
-
-    alGuardar(cb) {
-        this.btnGuardar?.addEventListener('click', cb);
+    alCerrarDetalle(cb) {
+        ['btn-cerrar-detalle-entrevista', 'btn-detalle-entrevista-cerrar'].forEach((id) => $(id)?.addEventListener('click', cb));
+        this.detalle?.addEventListener('click', (e) => { if (e.target === this.detalle) cb(); });
     }
-
-    alCambiarTipo(cb) {
-        this.campos.tipo?.addEventListener('change', (e) => cb(e.target.value));
+    alAccionDetalle({ editar, realizada, cancelar }) {
+        $('btn-entrevista-editar')?.addEventListener('click', editar);
+        $('btn-entrevista-realizada')?.addEventListener('click', realizada);
+        $('btn-entrevista-cancelar')?.addEventListener('click', cancelar);
     }
+    alGuardar(cb) { this.btnGuardar?.addEventListener('click', cb); }
+    alCambiarTipo(cb) { this.campos.tipo?.addEventListener('change', (e) => cb(e.target.value)); }
 
+    /* ---------- Filtros ---------- */
     obtenerFiltros() {
         const f = this.filtros;
         return {
-            texto: f.texto?.value.trim() || '',
+            texto: f.texto?.value || '',
             tipo: f.tipo?.value || 'todos',
             estatus: f.estatus?.value || 'todos',
-            fecha: f.fecha?.value || '',
+            desde: f.desde?.value || '',
+            hasta: f.hasta?.value || '',
         };
     }
+    limpiarFiltros() {
+        const f = this.filtros;
+        if (f.texto) f.texto.value = '';
+        if (f.tipo) f.tipo.value = 'todos';
+        if (f.estatus) f.estatus.value = 'todos';
+        if (f.desde) f.desde.value = '';
+        if (f.hasta) f.hasta.value = '';
+    }
+    valorListado() { return $('entrevistas-listado')?.value || 'periodo'; }
 
+    /* ---------- Calendario ---------- */
     renderCalendario(fechaMes, entrevistasDelDia) {
         if (!this.grid) return;
 
-        let fechaValida = fechaMes;
-        if (!(fechaValida instanceof Date) || Number.isNaN(fechaValida.getTime())) {
-            fechaValida = new Date();
-        }
+        const year = fechaMes.getFullYear();
+        const month = fechaMes.getMonth();
+        if (this.mesAnio) this.mesAnio.textContent = `${MESES[month]} ${year}`;
 
-        const year = fechaValida.getFullYear();
-        const month = fechaValida.getMonth();
+        let html = DIAS.map((d) => `<div class="cal-dow">${d}</div>`).join('');
 
-        const elTitulo = this.mesAnio || document.getElementById('rh-calendar-month-year');
-        if (elTitulo) {
-            elTitulo.textContent = `${MESES[month]} ${year}`;
-        }
+        // El calendario arranca en el lunes de la primera semana y termina en el domingo de la última
+        const primero = new Date(year, month, 1);
+        const ultimo = new Date(year, month + 1, 0);
+        const inicio = new Date(year, month, 1 - ((primero.getDay() + 6) % 7));
+        const fin = new Date(year, month, ultimo.getDate() + (6 - ((ultimo.getDay() + 6) % 7)));
+        const hoy = hoyISO();
 
-        let html = DIAS.map((d) => `<div class="calendar-day-header">${d}</div>`).join('');
+        for (const d = new Date(inicio); d <= fin; d.setDate(d.getDate() + 1)) {
+            // Días de otros meses: se ven en gris y no se pueden usar
+            if (d.getMonth() !== month) {
+                html += `<div class="cal-dia cal-dia--otro"><span class="cal-num">${d.getDate()}</span></div>`;
+                continue;
+            }
 
-        const primerDia = new Date(year, month, 1).getDay();
-        const diasEnMes = new Date(year, month + 1, 0).getDate();
-        const offset = primerDia === 0 ? 6 : primerDia - 1;
-        html += '<div class="calendar-day empty"></div>'.repeat(offset);
+            const fecha = d.toLocaleDateString('en-CA');   // AAAA-MM-DD
 
-        const hoy = new Date();
-        for (let d = 1; d <= diasEnMes; d++) {
-            const fecha = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            const esHoy = hoy.getDate() === d && hoy.getMonth() === month && hoy.getFullYear() === year;
-
-            const listaDia = typeof entrevistasDelDia === 'function' ? (entrevistasDelDia(fecha) || []) : [];
-            const chips = listaDia.map((e) => {
+            const chips = entrevistasDelDia(fecha).map((e) => {
                 const apagada = e.estatus === 'Cancelada' || e.estatus === 'No asistio';
-                const estilo = apagada ? ' style="opacity:.55;text-decoration:line-through;"' : '';
-                const primerNombre = String(e.candidato_nombre || '').split(' ')[0];
-                const etiquetaEstado = ESTATUS[e.estatus] ?? e.estatus;
-                return `<div class="calendar-event-chip ${e.tipo === 'JCF' ? 'jcf' : ''}" data-id="${esc(e.id)}"${estilo}
-                            title="${esc(e.hora)} - ${esc(e.candidato_nombre)} (${esc(etiquetaEstado)})">${esc(e.hora)} ${esc(primerNombre)}</div>`;
+                const clase = `cal-evt cal-evt--${e.tipo === 'JCF' ? 'jcf' : 'trainee'}${apagada ? ' cal-evt--cancelada' : ''}`;
+                return `<button type="button" class="${clase}" data-id="${e.id}"
+                            title="${esc(e.hora)} - ${esc(e.candidato_nombre)} (${esc(ESTATUS[e.estatus])})">${esc(e.hora)} ${esc(e.candidato_nombre.split(' ')[0])}</button>`;
             }).join('');
 
-            html += `<div class="calendar-day ${esHoy ? 'today' : ''}" data-fecha="${fecha}">
-                        <span class="calendar-day-number">${d}</span>${chips}
+            // Solo hoy y los días futuros sirven para programar
+            const dataFecha = fecha >= hoy ? ` data-fecha="${fecha}"` : '';
+            html += `<div class="cal-dia${fecha === hoy ? ' cal-dia--hoy' : ''}"${dataFecha}>
+                        <span class="cal-num">${d.getDate()}</span>${chips}
                      </div>`;
         }
         this.grid.innerHTML = html;
     }
 
+    /* ---------- Tabla ---------- */
     renderTabla(entrevistas) {
         if (!this.tbody) return;
-        if (!Array.isArray(entrevistas) || entrevistas.length === 0) {
-            this.tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:30px;color:#9CA3AF;">No hay entrevistas que coincidan.</td></tr>';
+        if (entrevistas.length === 0) {
+            this.tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:#9CA3AF;">No hay entrevistas para mostrar.</td></tr>';
             return;
         }
         this.tbody.innerHTML = entrevistas.map((e) => {
-            const opciones = Object.entries(ESTATUS).map(([valor, etiqueta]) =>
-                `<option value="${esc(valor)}" ${e.estatus === valor ? 'selected' : ''}>${esc(etiqueta)}</option>`).join('');
             const enlace = e.enlace
-                ? `<a href="${esc(e.enlace)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-red); font-size:0.8rem; margin-left:5px;">(Link)</a>`
-                : '';
+                ? `<a href="${esc(e.enlace)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-red);font-weight:600;">Meet</a>`
+                : '-';
             return `
-                <tr>
-                    <td><strong>${esc(e.candidato_nombre)}</strong> <small style="color:var(--text-light);">· Filtro ${esc(e.filtro)}</small></td>
+                <tr class="ticket-row">
+                    <td><strong>${esc(e.candidato_nombre)}</strong> <small style="color:var(--text-light);">· Filtro ${e.filtro}</small></td>
                     <td><span class="badge-type ${e.tipo === 'JCF' ? 'jcf' : 'trainee'}">${esc(e.tipo)}</span></td>
-                    <td>${esc(formatearFecha(e.fecha))}</td>
+                    <td>${formatearFecha(e.fecha)}</td>
                     <td>${esc(e.hora)}</td>
-                    <td>${esc(e.modalidad)}${enlace}</td>
-                    <td><select class="status-select" data-action="estatus" data-id="${esc(e.id)}">${opciones}</select></td>
-                    <td><button type="button" class="btn-action" data-action="editar" data-id="${esc(e.id)}" title="Editar detalles" style="${ESTILO_BTN_EDITAR}">${ICONO_EDITAR} Editar</button></td>
+                    <td>${esc(e.modalidad)}</td>
+                    <td>${enlace}</td>
+                    <td><span class="${claseBadge(e.estatus)}">${esc(ESTATUS[e.estatus])}</span></td>
+                    <td><button class="btn-action" data-action="ver" data-id="${e.id}" style="${ESTILO_BTN_CONSULTAR}">Consultar</button></td>
                 </tr>`;
         }).join('');
     }
 
+    renderPaginacion({ pagina, totalPaginas, desde, hasta, total }, cb) {
+        if (this.pagInfo) {
+            this.pagInfo.textContent = total
+                ? `Mostrando ${desde}–${hasta} de ${total} registros`
+                : 'Mostrando 0 de 0 registros';
+        }
+        if (!this.pagContenedor) return;
+
+        const boton = (texto, p, { activo = false, apagado = false } = {}) =>
+            `<button type="button" class="btn-secondary" data-pagina="${p}" ${apagado ? 'disabled' : ''}
+                style="padding:6px 12px;font-size:0.85rem;${activo ? 'background:var(--primary-red);color:#fff;border-color:var(--primary-red);' : ''}${apagado ? 'opacity:.5;cursor:default;' : ''}">${texto}</button>`;
+
+        let html = boton('‹', pagina - 1, { apagado: pagina <= 1 });
+        for (let p = 1; p <= totalPaginas; p++) html += boton(p, p, { activo: p === pagina });
+        html += boton('›', pagina + 1, { apagado: pagina >= totalPaginas });
+
+        this.pagContenedor.innerHTML = html;
+        this.pagContenedor.onclick = (e) => {
+            const b = e.target.closest('button[data-pagina]');
+            if (b && !b.disabled) cb(Number(b.dataset.pagina));
+        };
+    }
+
     mostrarError(mensaje) {
         if (this.tbody) {
-            this.tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:30px;color:#C8102E;">No se pudieron cargar las entrevistas: ${esc(mensaje)}</td></tr>`;
+            this.tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:30px;color:#C8102E;">No se pudieron cargar las entrevistas: ${esc(mensaje)}</td></tr>`;
         }
     }
 
+    /* ---------- Pestaña "Entrevistas" de los expedientes ---------- */
     renderPanel(tipo, candidatoId, entrevistas) {
         const panel = this.paneles[tipo];
         if (!panel) return;
 
-        const lista = Array.isArray(entrevistas) ? entrevistas : [];
-        const tabla = lista.length === 0
+        const tabla = entrevistas.length === 0
             ? '<p style="color: var(--text-light); text-align:center; padding: 30px 0;">Aún no hay entrevistas programadas para este candidato.</p>'
             : `<div class="table-container"><table class="tickets-table">
                     <thead><tr><th>Filtro</th><th>Fecha</th><th>Hora</th><th>Modalidad</th><th>Estado</th><th>Acciones</th></tr></thead>
-                    <tbody>${lista.map((e) => `
+                    <tbody>${entrevistas.map((e) => `
                         <tr>
-                            <td>Filtro ${esc(e.filtro)}</td>
-                            <td>${esc(formatearFecha(e.fecha))}</td>
+                            <td>Filtro ${e.filtro}</td>
+                            <td>${formatearFecha(e.fecha)}</td>
                             <td>${esc(e.hora)}</td>
-                            <td>${esc(e.modalidad)}${e.enlace ? ` <a href="${esc(e.enlace)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-red); font-size:0.8rem;">(Link)</a>` : ''}</td>
-                            <td><span class="${claseBadge(e.estatus)}">${esc(ESTATUS[e.estatus] ?? e.estatus)}</span></td>
-                            <td><button type="button" class="btn-action" data-action="editar" data-id="${esc(e.id)}" style="${ESTILO_BTN_EDITAR}">${ICONO_EDITAR} Editar</button></td>
+                            <td>${esc(e.modalidad)} ${e.enlace ? `<a href="${esc(e.enlace)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-red); font-size:0.8rem;">(Link)</a>` : ''}</td>
+                            <td><span class="${claseBadge(e.estatus)}">${esc(ESTATUS[e.estatus])}</span></td>
+                            <td><button class="btn-action" data-action="editar" data-id="${e.id}" style="${ESTILO_BTN_EDITAR}">${ICONO_EDITAR} Editar</button></td>
                         </tr>`).join('')}
                     </tbody></table></div>`;
 
@@ -287,84 +282,79 @@ export class EntrevistaView {
             <div class="card" style="padding: 24px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:12px; flex-wrap:wrap;">
                     <h3 style="margin:0;">Historial de entrevistas</h3>
-                    <button type="button" class="btn-primary" data-action="programar" data-tipo="${esc(tipo)}" data-candidato="${esc(candidatoId)}" style="width:auto; padding:10px 18px;">+ Programar entrevista</button>
+                    <button class="btn-primary" data-action="programar" data-tipo="${tipo}" data-candidato="${candidatoId}" style="width:auto; padding:10px 18px;">+ Programar entrevista</button>
                 </div>
                 ${tabla}
             </div>`;
     }
 
+    /* ---------- Modal de captura ---------- */
     llenarCandidatos(candidatos, seleccionadoId = null) {
         const select = this.campos.candidato;
-        if (!select) return;
-        const lista = Array.isArray(candidatos) ? candidatos : [];
         select.innerHTML = '<option value="">Selecciona un candidato</option>' +
-            lista.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('');
+            candidatos.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
         select.value = seleccionadoId ? String(seleccionadoId) : '';
     }
 
     abrirModalNueva({ fecha, tipo, candidatos, candidatoId }) {
         const c = this.campos;
-        if (this.titulo) this.titulo.textContent = 'Nueva Entrevista';
-        if (c.tipo) {
-            c.tipo.disabled = false;
-            if (tipo !== undefined) c.tipo.value = tipo;
-        }
-        if (c.candidato) c.candidato.disabled = false;
+        const hoy = hoyISO();
+        this.titulo.textContent = 'Nueva Entrevista';
+        c.tipo.disabled = false;
+        c.candidato.disabled = false;
+        c.tipo.value = tipo;
         this.llenarCandidatos(candidatos, candidatoId);
-        if (c.fecha) c.fecha.value = fecha || hoyISO();
-        if (c.hora) c.hora.value = '10:00';
-        if (c.modalidad) c.modalidad.value = 'Online';
-        if (c.enlace) c.enlace.value = '';
-        if (c.estatus) c.estatus.value = 'Programada';
-        if (c.observaciones) c.observaciones.value = '';
+        c.fecha.disabled = false;
+        c.fecha.min = hoy;                                   // no se puede elegir una fecha pasada
+        c.fecha.title = '';
+        c.fecha.value = fecha && fecha >= hoy ? fecha : hoy;
+        c.hora.value = '10:00';
+        c.modalidad.value = 'Online';
+        c.enlace.value = '';
+        c.estatus.value = 'Programada';
+        c.observaciones.value = '';
         this.mostrarModal();
     }
 
     abrirModalEditar(e) {
         const c = this.campos;
-        if (this.titulo) this.titulo.textContent = 'Editar Entrevista';
-        if (c.tipo) {
-            c.tipo.value = e.tipo;
-            c.tipo.disabled = true;
-        }
-        if (c.candidato) {
-            c.candidato.innerHTML = `<option value="${esc(e.candidato_id)}">${esc(e.candidato_nombre)}</option>`;
-            c.candidato.value = String(e.candidato_id);
-            c.candidato.disabled = true;
-        }
-        if (c.fecha) c.fecha.value = e.fecha || '';
-        if (c.hora) c.hora.value = e.hora || '';
-        if (c.modalidad) c.modalidad.value = e.modalidad || 'Online';
-        if (c.enlace) c.enlace.value = e.enlace || '';
-        if (c.estatus) c.estatus.value = e.estatus || 'Programada';
-        if (c.observaciones) c.observaciones.value = e.observaciones || '';
+        const esPasada = e.fecha < hoyISO();
+        this.titulo.textContent = 'Editar Entrevista';
+        c.tipo.value = e.tipo;
+        c.candidato.innerHTML = `<option value="${e.candidato_id}">${esc(e.candidato_nombre)}</option>`;
+        c.candidato.value = String(e.candidato_id);
+        c.tipo.disabled = true;        // el candidato no se puede cambiar al editar
+        c.candidato.disabled = true;
+        c.fecha.value = e.fecha;
+        c.fecha.disabled = esPasada;   // entrevista pasada: se edita todo menos la fecha
+        c.fecha.min = esPasada ? '' : hoyISO();
+        c.fecha.title = esPasada ? 'La fecha de una entrevista pasada no se puede cambiar' : '';
+        c.hora.value = e.hora;
+        c.modalidad.value = e.modalidad;
+        c.enlace.value = e.enlace || '';
+        c.estatus.value = e.estatus;
+        c.observaciones.value = e.observaciones || '';
         this.mostrarModal();
     }
 
     mostrarModal() {
-        if (!this.modal) return;
         this.actualizarEnlace();
-        this.modal.classList.add('active');
-        Object.assign(this.modal.style, { display: 'flex', opacity: '1', visibility: 'visible' });
+        abrirOverlay(this.modal);
     }
 
-    cerrarModal() {
-        if (!this.modal) return;
-        this.modal.classList.remove('active');
-        Object.assign(this.modal.style, { display: '', opacity: '', visibility: '' });
-    }
+    cerrarModal() { cerrarOverlay(this.modal); }
 
     leerFormulario() {
         const c = this.campos;
         return {
-            tipo: c.tipo?.value || '',
-            candidato_id: Number(c.candidato?.value) || 0,
-            fecha: c.fecha?.value || '',
-            hora: c.hora?.value || '',
-            modalidad: c.modalidad?.value || 'Online',
-            enlace: c.enlace?.value.trim() || '',
-            estatus: c.estatus?.value || 'Programada',
-            observaciones: c.observaciones?.value.trim() || '',
+            tipo: c.tipo.value,
+            candidato_id: Number(c.candidato.value) || 0,
+            fecha: c.fecha.value,
+            hora: c.hora.value,
+            modalidad: c.modalidad.value,
+            enlace: c.enlace.value.trim(),
+            estatus: c.estatus.value,
+            observaciones: c.observaciones.value.trim(),
         };
     }
 
@@ -373,4 +363,34 @@ export class EntrevistaView {
         this.btnGuardar.disabled = bloqueado;
         this.btnGuardar.textContent = bloqueado ? 'Guardando…' : 'Guardar';
     }
+
+    /* ---------- Detalle (solo lectura) ---------- */
+    abrirDetalle(e) {
+        const t = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+        t('edet-titulo', e.candidato_nombre);
+        t('edet-tipo', e.tipo === 'JCF' ? 'Jóvenes Construyendo el Futuro' : 'Trainee');
+        t('edet-filtro', `Filtro ${e.filtro}`);
+        t('edet-fecha', formatearFecha(e.fecha));
+        t('edet-hora', e.hora);
+        t('edet-modalidad', e.modalidad);
+        t('edet-observaciones', e.observaciones || 'Sin observaciones.');
+
+        const badge = $('edet-estatus');
+        if (badge) {
+            badge.textContent = ESTATUS[e.estatus] || e.estatus;
+            badge.className = claseBadge(e.estatus);
+        }
+        const enlace = $('edet-enlace');
+        if (enlace) {
+            enlace.innerHTML = e.enlace
+                ? `<a href="${esc(e.enlace)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary-red);font-weight:600;">${esc(e.enlace)}</a>`
+                : '-';
+        }
+
+        $('btn-entrevista-realizada').style.display = e.estatus === 'Realizada' ? 'none' : '';
+        $('btn-entrevista-cancelar').style.display = e.estatus === 'Cancelada' ? 'none' : '';
+        abrirOverlay(this.detalle);
+    }
+
+    cerrarDetalle() { cerrarOverlay(this.detalle); }
 }

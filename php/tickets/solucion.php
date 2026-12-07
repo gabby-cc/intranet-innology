@@ -50,6 +50,9 @@ try {
             "Tu ticket {$ticket['folio']} tiene una actualización: «{$resumen}»", $idTicket);
     }
 
+    // Administración: aviso de este movimiento (no se repite a quien ya recibió uno arriba)
+    avisarMovimiento($conexion, 'Tickets', "Documentó la solución del ticket {$ticket['folio']}.", 'view-tickets', 'ticket', $idTicket);
+
     responder(200, ['ok' => true, 'data' => detalleTicket($conexion, $sesion, ticketOFalla($conexion, $sesion, $idTicket))]);
 
 } catch (InvalidArgumentException $e) {

@@ -49,6 +49,9 @@ try {
             "El ticket {$ticket['folio']} que atendías se cerró.", $idTicket, $actor);
     }
 
+    // Administración: aviso de este movimiento (no se repite a quien ya recibió uno arriba)
+    avisarMovimiento($conexion, 'Tickets', "Cerró el ticket {$ticket['folio']} «{$ticket['titulo']}».", 'view-tickets', 'ticket', $idTicket);
+
     responder(200, ['ok' => true, 'data' => detalleTicket($conexion, $sesion, ticketOFalla($conexion, $sesion, $idTicket))]);
 
 } catch (InvalidArgumentException $e) {

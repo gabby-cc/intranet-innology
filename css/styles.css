@@ -56,8 +56,13 @@ body { height: 100vh; overflow: hidden; color: var(--text-dark); background-colo
 /* INTRANET */
 body:not(.login-body) { display: flex; }
 .sidebar { width: 260px; background-color: var(--bg-sidebar-gray); color: var(--text-dark); display: flex; flex-direction: column; height: 100vh; padding-top: 20px; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 100; box-shadow: 2px 0 15px rgba(0,0,0,0.05); border-right: 1px solid var(--border-color); }
+/* Menú lateral con desplazamiento: si los desplegables no caben en la pantalla, se puede bajar */
+.sidebar { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #D1D5DB transparent; }
+.sidebar > * { flex-shrink: 0; }   /* que las secciones no se aplasten: mejor que aparezca la barra */
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
 .sidebar .logo-container { position: static; padding: 0 25px; margin-bottom: 35px; }
-.menu-section { margin-bottom: 25px; }
+.menu-section { margin-bottom: 18px; }   /* mismo espacio entre todas las secciones del menú (Principal, Gestión, RH, Comercial) */
 .menu-title { font-size: 0.7rem; text-transform: uppercase; color: #6B7280; letter-spacing: 1.5px; padding: 0 25px; margin-bottom: 10px; font-weight: 700; }
 .menu-list { list-style: none; }
 .menu-item { display: flex; align-items: center; padding: 12px 25px; cursor: pointer; color: var(--text-light); font-size: 0.9rem; transition: all 0.2s; position: relative; margin-bottom: 2px; font-weight: 500; }
@@ -1171,3 +1176,43 @@ body:not(.login-body) { display: flex; }
 .modal-overlay .modal-content .modal-footer {
     flex-shrink: 0 !important; /* El encabezado y el pie nunca se encogen */
 }
+
+/* =========================================
+   CALENDARIO RH (mismo diseño que Comercial)
+   ========================================= */
+.cal-barra { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 25px; border-bottom: 1px solid #E5E7EB; }
+.cal-flecha { background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer; font-weight: 600; }
+.cal-flecha:hover { background: #E5E7EB; }
+.cal-titulo { font-family: var(--font-serif); font-size: 1.6rem; color: var(--text-dark); margin: 0; text-align: center; }
+.cal-leyenda { display: flex; gap: 16px; font-size: 0.8rem; color: var(--text-light); padding: 10px 20px 0; }
+.cal-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.cal-contenedor { padding: 16px 20px 20px; }
+
+.cal-mes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: #E5E7EB; border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden; }
+.cal-dow { background: #F9FAFB; padding: 8px; text-align: center; font-size: 0.75rem; font-weight: 600; color: var(--text-light); text-transform: uppercase; }
+.cal-dia { background: #FFFFFF; min-height: 108px; padding: 6px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cal-dia--otro { background: #FAFAFA; }
+.cal-dia--otro .cal-num { color: #C4C4C4; }
+.cal-dia--hoy { background: #FFF7F8; }
+.cal-dia--hoy .cal-num { background: var(--primary-red); color: #FFFFFF; }
+.cal-num { align-self: flex-start; background: none; border: none; width: 26px; height: 26px; border-radius: 50%; font-weight: 600; font-size: 0.8rem; color: var(--text-dark); }
+
+.cal-evt { display: block; width: 100%; text-align: left; border: none; border-left: 3px solid; border-radius: 3px; padding: 3px 6px; font-size: 0.72rem; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-evt--trainee { background: #FFF0F2; border-color: var(--primary-red); color: #8B0A1E; }
+.cal-evt--jcf { background: #E8F0FE; border-color: #3B82F6; color: #1E3A8A; }
+.cal-evt--cancelada { opacity: 0.55; text-decoration: line-through; }
+
+/* Ajustes solo para el calendario de RH */
+#view-rh-entrevistas .cal-num { display: flex; align-items: center; justify-content: center; }
+#view-rh-entrevistas .cal-dia { transition: background 0.2s; }
+#view-rh-entrevistas .cal-dia[data-fecha] { cursor: pointer; }
+#view-rh-entrevistas .cal-dia[data-fecha]:not(.cal-dia--hoy):hover { background: #F9FAFB; }
+@media (max-width: 900px) { #view-rh-entrevistas .cal-dia { min-height: 70px; } }
+
+/* Clases compartidas con Comercial */
+.filtros-fecha { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text-light); }
+.filtros-fecha .filter-input { flex: none; width: 150px; }
+.exp-dato { margin-bottom: 10px; font-size: 0.9rem; }
+.exp-dato > span { color: var(--text-light); }
+.btn-peligro { background: #FFFFFF; border: 1px solid var(--primary-red); color: var(--primary-red); padding: 10px 20px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+.btn-peligro:hover { background: #FFF0F2; }

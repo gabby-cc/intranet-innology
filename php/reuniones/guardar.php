@@ -125,6 +125,8 @@ try {
             "La reunión «{$titulo}» del {$cuando} se canceló.", null, $actor);
     }
 
+    avisarMovimiento($conexion, 'Calendario', ($estadoAnterior === null ? 'Programó' : 'Modificó') . " la reunión «{$titulo}» del {$cuando} ($estado).", 'view-calendario', 'reunion');
+
     responder(200, ['ok' => true, 'data' => ['reunion' => consultarReuniones($conexion, $sesion, $id)[0] ?? null]]);
 
 } catch (InvalidArgumentException $e) {

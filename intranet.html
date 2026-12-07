@@ -10,6 +10,7 @@
     <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
     <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/comercial.css">
 </head>
 <body>
 
@@ -64,8 +65,7 @@
         <!-- ✅ MENÚ: RECURSOS HUMANOS (Desplegable) -->
         <div class="menu-section">
             
-    <!-- Título corregido: alineado a la izquierda, tamaño pequeño -->
-    <div id="titulo-rh" style="text-align: left; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.5px; margin: 20px 0 10px 15px; color: #6B7280; text-transform: uppercase;">
+    <div id="titulo-rh" class="menu-title">
         RECURSOS HUMANOS
     </div>                       
             
@@ -95,6 +95,31 @@
                         <li class="menu-item" data-target="view-rh-documentos">
                             <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg> Documentos y prácticas
                         </li>
+                    </ul>
+                </li>
+            </ul>
+        </div>
+
+        <!-- MENÚ: COMERCIAL (Desplegable, solo con el módulo Comercial) -->
+        <div class="menu-section">
+            <div id="titulo-comercial" class="menu-title">
+                COMERCIAL
+            </div>
+            <ul class="menu-list">
+                <li class="menu-item-group">
+                    <div class="menu-item toggle-submenu" style="justify-content: space-between;">
+                        <div style="display: flex; align-items: center;">
+                            <svg viewBox="0 0 24 24"><path d="M20 6h-4V4c0-1.11-.89-2-2-2h-4c-1.11 0-2 .89-2 2v2H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-6 0h-4V4h4v2z"/></svg>
+                            Gestión Comercial
+                        </div>
+                        <svg class="chevron-icon" viewBox="0 0 24 24" style="width: 16px; height: 16px;"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+                    </div>
+                    <ul class="submenu-list" style="display: none; list-style: none; padding-left: 15px; background: rgba(0,0,0,0.03);">
+                        <li class="menu-item" data-target="view-com-clientes"><svg viewBox="0 0 24 24"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg> Cartera de Clientes</li>
+                        <li class="menu-item" data-target="view-com-alianzas"><svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg> Cartera de Alianzas</li>
+                        <li class="menu-item" data-target="view-com-calendario"><svg viewBox="0 0 24 24"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"/></svg> Calendario comercial</li>
+                        <li class="menu-item" data-target="view-com-documentos"><svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg> Documentos comerciales</li>
+                        <li class="menu-item solo-admin" data-target="view-com-catalogos" hidden><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg> Catálogos comerciales</li>
                     </ul>
                 </li>
             </ul>
@@ -1164,34 +1189,72 @@
                 <button class="btn-primary" id="btn-nueva-entrevista" style="width: auto; padding: 10px 20px;">+ Programar Entrevista</button>
             </div>
             <div class="interview-layout">
-                <div class="calendar-card">
-                    <div class="calendar-header-controls">
-                        <button id="rh-btn-prev-month" onclick="cambiarMesRH(-1)" class="btn-icon" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&lt;</button>
-                        <h2 id="rh-calendar-month-year" style="font-family: var(--font-serif); font-size: 1.5rem; margin: 0; color: var(--text-dark);">Diciembre 2026</h2>
-                        <button type="button" id="rh-btn-next-month" onclick="cambiarMesRH(1)" class="btn-icon" aria-label="Mes siguiente" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&gt;</button>
+
+                <!-- 1. Calendario (los IDs llevan "rh-" para no chocar con el calendario general) -->
+                <div class="table-container" style="margin-bottom: 0;">
+                    <div class="cal-barra">
+                        <button type="button" id="rh-btn-prev-month" class="cal-flecha" aria-label="Mes anterior">&lt;</button>
+                        <h2 id="rh-calendar-month-year" class="cal-titulo">Mes Año</h2>
+                        <button type="button" id="rh-btn-next-month" class="cal-flecha" aria-label="Mes siguiente">&gt;</button>
                     </div>
-                    <div class="calendar-grid" id="calendar-grid"></div>
+                    <div class="cal-leyenda">
+                        <span><i style="background: var(--primary-red);"></i>Trainee</span>
+                        <span><i style="background: #3B82F6;"></i>JCF</span>
+                    </div>
+                    <div class="cal-contenedor">
+                        <div class="cal-mes" id="calendar-grid"></div>
+                    </div>
                 </div>
-                <div class="interview-table-container">
-                    <div class="interview-table-filters">
-                        <input type="text" id="filter-entrevista-nombre" placeholder="Buscar por candidato..." class="filter-input" style="flex:1;">
-                        <select id="filter-entrevista-tipo" class="filter-select">
+
+                <!-- 2. Filtros (entre el calendario y el listado) -->
+                <div class="table-container" style="margin-bottom: 0;">
+                    <div class="table-filters" style="flex-wrap: wrap;">
+                        <input type="text" id="filter-entrevista-nombre" class="filter-input" placeholder="Buscar por candidato" style="min-width: 240px;">
+                        <select id="filter-entrevista-tipo" class="filter-select" style="width: 170px;">
                             <option value="todos">Todos los tipos</option>
                             <option value="Trainee">Trainee</option>
                             <option value="JCF">JCF</option>
                         </select>
-                        <select id="filter-entrevista-estado" class="filter-select">
+                        <select id="filter-entrevista-estado" class="filter-select" style="width: 170px;">
+                            <option value="todos">Todos los estados</option>
                             <option value="Programada">Programada</option>
                             <option value="Realizada">Realizada</option>
                             <option value="Cancelada">Cancelada</option>
                             <option value="No asistio">No asistió</option>
                         </select>
-                        <input type="date" id="filter-entrevista-fecha" class="filter-select" style="width: 160px;">
+                        <div class="filtros-fecha">
+                            Del <input type="date" id="filter-entrevista-desde" class="filter-input">
+                            al <input type="date" id="filter-entrevista-hasta" class="filter-input">
+                        </div>
+                        <button type="button" class="btn-secondary" id="btn-limpiar-filtros-entrevistas">Limpiar</button>
                     </div>
-                    <table>
-                        <thead><tr><th>Candidato</th><th>Tipo</th><th>Fecha</th><th>Hora</th><th>Modalidad</th><th>Estado</th><th>Acciones</th></tr></thead>
-                        <tbody id="interviews-tbody"></tbody>
-                    </table>
+                </div>
+
+                <!-- 3. Listado -->
+                <div class="table-container" style="margin-bottom: 0;">
+                    <div class="table-filters" style="justify-content: space-between;">
+                        <h3 style="font-size: 1.05rem;">Listado de entrevistas</h3>
+                        <select id="entrevistas-listado" class="filter-select" style="width: 220px;">
+                            <option value="periodo">Periodo que se muestra</option>
+                            <option value="proximas">Próximas</option>
+                            <option value="todas">Todas</option>
+                        </select>
+                    </div>
+                    <div style="overflow-x: auto;">
+                        <table class="tickets-table" style="min-width: 1000px;">
+                            <thead>
+                                <tr>
+                                    <th>Candidato</th><th>Tipo</th><th>Fecha</th><th>Hora</th>
+                                    <th>Modalidad</th><th>Enlace</th><th>Estado</th><th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="interviews-tbody"></tbody>
+                        </table>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #E5E7EB;">
+                        <span id="interviews-pagination-info" style="font-size: 0.85rem; color: var(--text-light);">Mostrando 0 de 0 registros</span>
+                        <div id="interviews-pagination" style="display: flex; gap: 5px;"></div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -1301,6 +1364,782 @@
             </div>
         </section>
 
+        <!-- =========================================
+             MÓDULO COMERCIAL (solo con el módulo Comercial). Pantallas y modales tomados de intranet-comercial.html
+             ========================================= -->
+        <!-- =========================================
+             VISTA: CARTERA DE CLIENTES
+             ========================================= -->
+        <section id="view-com-clientes" class="view-section">
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <h1 class="page-title">Cartera de Clientes</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">
+                        Empresas registradas para el seguimiento comercial y las actividades de ventas.
+                    </p>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-secondary solo-admin" id="btn-exportar-clientes" hidden>Exportar a Excel</button>
+                    <button class="btn-primary" id="btn-nuevo-cliente" style="width: auto; padding: 10px 20px;">+ Nueva empresa</button>
+                </div>
+            </div>
+
+            <div class="tickets-summary-grid">
+                <div class="summary-card"><h2 id="count-clientes-total">0</h2><p>Total de empresas</p></div>
+                <div class="summary-card" style="border-top-color: #10B981;"><h2 id="count-clientes-efectivo">0</h2><p>Efectivo</p></div>
+                <div class="summary-card" style="border-top-color: #F59E0B;"><h2 id="count-clientes-espera">0</h2><p>En espera</p></div>
+                <div class="summary-card" style="border-top-color: #3B82F6;"><h2 id="count-clientes-propuesta">0</h2><p>Propuesta</p></div>
+            </div>
+
+            <div class="table-container">
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filter-cliente-texto" class="filter-input" placeholder="Buscar por empresa o contacto" style="min-width: 240px;">
+                    <select id="filter-cliente-pais" class="filter-select" style="width: 170px;"></select>
+                    <select id="filter-cliente-giro" class="filter-select" style="width: 170px;"></select>
+                    <select id="filter-cliente-erp" class="filter-select" style="width: 150px;"></select>
+                    <select id="filter-cliente-status" class="filter-select" style="width: 170px;"></select>
+                    <select id="filter-cliente-intento" class="filter-select" style="width: 170px;"></select>
+                    <div class="filtros-fecha">
+                        Del <input type="date" id="filter-cliente-desde" class="filter-input">
+                        al <input type="date" id="filter-cliente-hasta" class="filter-input">
+                    </div>
+                    <button class="btn-secondary" id="btn-limpiar-filtros-clientes">Limpiar</button>
+                </div>
+
+                <div class="tabla-scroll">
+                    <table class="tickets-table">
+                        <thead>
+                            <tr>
+                                <th>Número</th><th>Fecha</th><th>Empresa</th><th>Giro</th><th>Contacto</th><th>Cargo</th>
+                                <th>País</th><th>ERP</th><th>Estado</th><th>Intento</th><th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="clientes-tbody">
+                            <tr><td colspan="11" style="text-align: center; padding: 40px; color: #9CA3AF;">Cargando…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #E5E7EB;">
+                    <span id="clientes-pagination-info" style="font-size: 0.85rem; color: var(--text-light);">Mostrando 0 de 0 registros</span>
+                    <div id="clientes-pagination" style="display: flex; gap: 5px;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================
+             VISTA: EXPEDIENTE DE UN CLIENTE
+             ========================================= -->
+        <section id="view-com-clientes-expediente" class="view-section">
+
+            <div style="margin-bottom: 20px;">
+                <button id="btn-volver-clientes" style="background: none; border: none; color: var(--primary-red); font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 0;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+                    Volver a Cartera de Clientes
+                </button>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <span style="color: #6B7280; font-size: 0.9rem; font-weight: 600;">N.º: <span id="cexp-numero">-</span></span>
+                    <h1 class="page-title" id="cexp-empresa" style="margin-top: 5px;">Cargando...</h1>
+                    <div style="display: flex; gap: 15px; margin-top: 10px; align-items: center; flex-wrap: wrap;">
+                        <span class="badge-status" id="cexp-status">Sin estado</span>
+                        <span style="font-size: 0.85rem; color: var(--text-light);">
+                            Registrado el <strong id="cexp-fecha-registro">-</strong> por <strong id="cexp-registrado-por">-</strong>
+                        </span>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <div class="solo-admin" style="display: flex; align-items: center; gap: 8px;" hidden>
+                        <label for="cexp-select-status" style="font-size: 0.85rem; color: var(--text-light); font-weight: 500;">Estado comercial:</label>
+                        <select id="cexp-select-status" class="filter-select" style="width: 170px; padding: 8px 12px;"></select>
+                    </div>
+                    <button class="btn-primary solo-admin" id="btn-editar-cliente" style="width: auto; padding: 10px 20px;" hidden>Editar datos</button>
+                    <button class="btn-peligro solo-admin" id="btn-eliminar-cliente" hidden>Eliminar</button>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 5px; border-bottom: 2px solid #E5E7EB; margin-bottom: 25px; flex-wrap: wrap;">
+                <button class="cexp-tab active" data-tab="general" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--primary-red); border-bottom: 2px solid var(--primary-red);">Información general</button>
+                <button class="cexp-tab" data-tab="seguimiento" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Seguimiento</button>
+                <button class="cexp-tab" data-tab="documentos" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Documentos</button>
+                <button class="cexp-tab" data-tab="reuniones" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Reuniones</button>
+            </div>
+
+            <!-- Pestaña: Información general -->
+            <div id="cexp-panel-general">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Datos de la empresa</h3>
+                        <p class="exp-dato"><span>Empresa:</span> <strong id="cexp-d-empresa">-</strong></p>
+                        <p class="exp-dato"><span>Giro:</span> <strong id="cexp-d-giro">-</strong></p>
+                        <p class="exp-dato"><span>País:</span> <strong id="cexp-d-pais">-</strong></p>
+                        <p class="exp-dato"><span>Estado / región:</span> <strong id="cexp-d-estado-region">-</strong></p>
+                        <p class="exp-dato"><span>Ubicación:</span> <strong id="cexp-d-ubicacion">-</strong></p>
+                        <p class="exp-dato"><span>Sitio web:</span> <strong id="cexp-d-sitio">-</strong></p>
+                    </div>
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Contacto</h3>
+                        <p class="exp-dato"><span>Nombre:</span> <strong id="cexp-d-contacto">-</strong></p>
+                        <p class="exp-dato"><span>Cargo:</span> <strong id="cexp-d-cargo">-</strong></p>
+                        <p class="exp-dato"><span>Red social:</span> <strong id="cexp-d-red">-</strong></p>
+                    </div>
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Información tecnológica</h3>
+                        <p class="exp-dato"><span>ERP:</span> <strong id="cexp-d-erp">-</strong></p>
+                        <p class="exp-dato"><span>Versión del ERP:</span> <strong id="cexp-d-version">-</strong></p>
+                    </div>
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Seguimiento comercial</h3>
+                        <p class="exp-dato"><span>Fecha del registro / contacto:</span> <strong id="cexp-d-fecha">-</strong></p>
+                        <p class="exp-dato"><span>Último intento:</span> <strong id="cexp-d-intento">-</strong></p>
+                    </div>
+                </div>
+                <div class="card" style="padding: 25px; margin-top: 20px;">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Observaciones</h3>
+                    <p id="cexp-d-observaciones" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6;">Sin observaciones.</p>
+                </div>
+            </div>
+
+            <!-- Pestaña: Seguimiento -->
+            <div id="cexp-panel-seguimiento" style="display: none;">
+                <div class="seg-form">
+                    <h3 style="font-size: 1rem; margin-bottom: 12px;">Agregar seguimiento</h3>
+                    <textarea id="seg-cliente-texto" placeholder="Describe el contacto realizado (ej. Se envió información comercial por LinkedIn)"></textarea>
+                    <div class="seg-fila">
+                        <select id="seg-cliente-intento" class="filter-select" style="width: 200px;"></select>
+                        <select id="seg-cliente-status" class="filter-select solo-admin" style="width: 200px;" hidden></select>
+                        <button class="btn-primary" id="btn-seg-cliente-guardar" style="width: auto; padding: 10px 20px; margin-left: auto;">Agregar seguimiento</button>
+                    </div>
+                </div>
+                <h3 style="font-size: 1.05rem; margin-bottom: 15px;">Historial de seguimiento</h3>
+                <div id="seg-cliente-lista"></div>
+            </div>
+            <!-- Pestaña: Documentos -->
+            <div id="cexp-panel-documentos" style="display: none;">
+                <div class="seg-form">
+                    <h3 style="font-size: 1rem; margin-bottom: 12px;">Subir documento</h3>
+                    <div class="seg-fila" style="margin-top: 0;">
+                        <select id="cexp-doc-tipo" class="filter-select" style="width: 240px;"><option value="">Tipo de documento</option><option>Cotización</option><option>Presentación comercial</option><option>Convenio</option><option>Acuerdo</option><option>Documentación de ventas</option><option>Documento de colaboración</option><option>Otro</option></select>
+                        <input type="file" id="cexp-doc-archivo" accept=".pdf,.doc,.docx,.xlsx,.pptx,.txt" style="font-size: 0.85rem;">
+                        <button class="btn-primary" id="btn-cexp-doc-subir" style="width: auto; padding: 10px 20px; margin-left: auto;">Subir documento</button>
+                    </div>
+                    <p style="font-size: 0.78rem; color: var(--text-light); margin-top: 8px;">PDF, Word, Excel, PowerPoint o TXT. Máximo 10 MB.</p>
+                </div>
+                <h3 style="font-size: 1.05rem; margin-bottom: 15px;">Documentos de la empresa</h3>
+                <div id="cexp-docs-lista"></div>
+            </div>
+
+            <!-- Pestaña: Reuniones -->
+            <div id="cexp-panel-reuniones" style="display: none;">
+                <h3 style="font-size: 1.05rem; margin-bottom: 15px;">Reuniones relacionadas</h3>
+                <div id="cexp-reu-lista"></div>
+            </div>
+        </section>
+
+        <!-- =========================================
+             VISTA: CARTERA DE CLIENTES
+             ========================================= -->
+        <section id="view-com-alianzas" class="view-section">
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <h1 class="page-title">Cartera de Alianzas</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">
+                        Empresas con las que Innology mantiene o busca establecer relaciones de colaboración.
+                    </p>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-secondary solo-admin" id="btn-exportar-alianzas" hidden>Exportar a Excel</button>
+                    <button class="btn-primary" id="btn-nuevo-alianza" style="width: auto; padding: 10px 20px;">+ Nueva alianza</button>
+                </div>
+            </div>
+
+            <div class="tickets-summary-grid">
+                <div class="summary-card"><h2 id="count-alianzas-total">0</h2><p>Total de alianzas</p></div>
+                <div class="summary-card" style="border-top-color: #10B981;"><h2 id="count-alianzas-efectivo">0</h2><p>Efectivo</p></div>
+                <div class="summary-card" style="border-top-color: #F59E0B;"><h2 id="count-alianzas-espera">0</h2><p>En espera</p></div>
+                <div class="summary-card" style="border-top-color: #3B82F6;"><h2 id="count-alianzas-propuesta">0</h2><p>Propuesta</p></div>
+            </div>
+
+            <div class="table-container">
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filter-alianza-texto" class="filter-input" placeholder="Buscar por empresa o contacto" style="min-width: 240px;">
+                    <select id="filter-alianza-pais" class="filter-select" style="width: 170px;"></select>
+                    <select id="filter-alianza-tipo" class="filter-select" style="width: 170px;"></select>
+                    <select id="filter-alianza-status" class="filter-select" style="width: 170px;"></select>
+                    <select id="filter-alianza-intento" class="filter-select" style="width: 170px;"></select>
+                    <div class="filtros-fecha">
+                        Del <input type="date" id="filter-alianza-desde" class="filter-input">
+                        al <input type="date" id="filter-alianza-hasta" class="filter-input">
+                    </div>
+                    <button class="btn-secondary" id="btn-limpiar-filtros-alianzas">Limpiar</button>
+                </div>
+
+                <div class="tabla-scroll">
+                    <table class="tickets-table">
+                        <thead>
+                            <tr>
+                                <th>Número</th><th>Fecha</th><th>Empresa</th><th>Tipo</th><th>Contacto</th><th>Cargo</th>
+                                <th>País</th><th>Red social</th><th>Estado</th><th>Intento</th><th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alianzas-tbody">
+                            <tr><td colspan="11" style="text-align: center; padding: 40px; color: #9CA3AF;">Cargando…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #E5E7EB;">
+                    <span id="alianzas-pagination-info" style="font-size: 0.85rem; color: var(--text-light);">Mostrando 0 de 0 registros</span>
+                    <div id="alianzas-pagination" style="display: flex; gap: 5px;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================
+             VISTA: EXPEDIENTE DE UN CLIENTE
+             ========================================= -->
+        <section id="view-com-alianzas-expediente" class="view-section">
+
+            <div style="margin-bottom: 20px;">
+                <button id="btn-volver-alianzas" style="background: none; border: none; color: var(--primary-red); font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 0;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+                    Volver a Cartera de Alianzas
+                </button>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <span style="color: #6B7280; font-size: 0.9rem; font-weight: 600;">N.º: <span id="aexp-numero">-</span></span>
+                    <h1 class="page-title" id="aexp-empresa" style="margin-top: 5px;">Cargando...</h1>
+                    <div style="display: flex; gap: 15px; margin-top: 10px; align-items: center; flex-wrap: wrap;">
+                        <span class="badge-status" id="aexp-status">Sin estado</span>
+                        <span style="font-size: 0.85rem; color: var(--text-light);">
+                            Registrado el <strong id="aexp-fecha-registro">-</strong> por <strong id="aexp-registrado-por">-</strong>
+                        </span>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <div class="solo-admin" style="display: flex; align-items: center; gap: 8px;" hidden>
+                        <label for="aexp-select-status" style="font-size: 0.85rem; color: var(--text-light); font-weight: 500;">Estado comercial:</label>
+                        <select id="aexp-select-status" class="filter-select" style="width: 170px; padding: 8px 12px;"></select>
+                    </div>
+                    <button class="btn-primary solo-admin" id="btn-editar-alianza" style="width: auto; padding: 10px 20px;" hidden>Editar datos</button>
+                    <button class="btn-peligro solo-admin" id="btn-eliminar-alianza" hidden>Eliminar</button>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 5px; border-bottom: 2px solid #E5E7EB; margin-bottom: 25px; flex-wrap: wrap;">
+                <button class="aexp-tab active" data-tab="general" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--primary-red); border-bottom: 2px solid var(--primary-red);">Información general</button>
+                <button class="aexp-tab" data-tab="seguimiento" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Seguimiento</button>
+                <button class="aexp-tab" data-tab="documentos" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Convenios y documentos</button>
+                <button class="aexp-tab" data-tab="reuniones" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Reuniones</button>
+            </div>
+
+            <!-- Pestaña: Información general -->
+            <div id="aexp-panel-general">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Datos de la empresa</h3>
+                        <p class="exp-dato"><span>Empresa:</span> <strong id="aexp-d-empresa">-</strong></p>
+                        <p class="exp-dato"><span>Tipo:</span> <strong id="aexp-d-tipo">-</strong></p>
+                        <p class="exp-dato"><span>País:</span> <strong id="aexp-d-pais">-</strong></p>
+                        <p class="exp-dato"><span>Estado / región:</span> <strong id="aexp-d-estado-region">-</strong></p>
+                        <p class="exp-dato"><span>Sitio web:</span> <strong id="aexp-d-sitio">-</strong></p>
+                    </div>
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Contacto</h3>
+                        <p class="exp-dato"><span>Nombre:</span> <strong id="aexp-d-contacto">-</strong></p>
+                        <p class="exp-dato"><span>Cargo:</span> <strong id="aexp-d-cargo">-</strong></p>
+                        <p class="exp-dato"><span>Red social:</span> <strong id="aexp-d-red">-</strong></p>
+                    </div>
+                    <div class="card" style="padding: 25px;">
+                        <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Seguimiento comercial</h3>
+                        <p class="exp-dato"><span>Fecha del registro / contacto:</span> <strong id="aexp-d-fecha">-</strong></p>
+                        <p class="exp-dato"><span>Último intento:</span> <strong id="aexp-d-intento">-</strong></p>
+                    </div>
+                </div>
+                <div class="card" style="padding: 25px; margin-top: 20px;">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Observaciones</h3>
+                    <p id="aexp-d-observaciones" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6;">Sin observaciones.</p>
+                </div>
+            </div>
+
+            <!-- Pestaña: Seguimiento -->
+            <div id="aexp-panel-seguimiento" style="display: none;">
+                <div class="seg-form">
+                    <h3 style="font-size: 1rem; margin-bottom: 12px;">Agregar seguimiento</h3>
+                    <textarea id="seg-alianza-texto" placeholder="Describe el contacto realizado (ej. Se envió información comercial por LinkedIn)"></textarea>
+                    <div class="seg-fila">
+                        <select id="seg-alianza-intento" class="filter-select" style="width: 200px;"></select>
+                        <select id="seg-alianza-status" class="filter-select solo-admin" style="width: 200px;" hidden></select>
+                        <button class="btn-primary" id="btn-seg-alianza-guardar" style="width: auto; padding: 10px 20px; margin-left: auto;">Agregar seguimiento</button>
+                    </div>
+                </div>
+                <h3 style="font-size: 1.05rem; margin-bottom: 15px;">Historial de seguimiento</h3>
+                <div id="seg-alianza-lista"></div>
+            </div>
+            <!-- Pestaña: Convenios y documentos -->
+            <div id="aexp-panel-documentos" style="display: none;">
+                <div class="seg-form">
+                    <h3 style="font-size: 1rem; margin-bottom: 12px;">Subir documento</h3>
+                    <div class="seg-fila" style="margin-top: 0;">
+                        <select id="aexp-doc-tipo" class="filter-select" style="width: 240px;"><option value="">Tipo de documento</option><option>Cotización</option><option>Presentación comercial</option><option>Convenio</option><option>Acuerdo</option><option>Documentación de ventas</option><option>Documento de colaboración</option><option>Otro</option></select>
+                        <input type="file" id="aexp-doc-archivo" accept=".pdf,.doc,.docx,.xlsx,.pptx,.txt" style="font-size: 0.85rem;">
+                        <button class="btn-primary" id="btn-aexp-doc-subir" style="width: auto; padding: 10px 20px; margin-left: auto;">Subir documento</button>
+                    </div>
+                    <p style="font-size: 0.78rem; color: var(--text-light); margin-top: 8px;">PDF, Word, Excel, PowerPoint o TXT. Máximo 10 MB.</p>
+                </div>
+                <h3 style="font-size: 1.05rem; margin-bottom: 15px;">Documentos de la empresa</h3>
+                <div id="aexp-docs-lista"></div>
+            </div>
+
+            <!-- Pestaña: Reuniones -->
+            <div id="aexp-panel-reuniones" style="display: none;">
+                <h3 style="font-size: 1.05rem; margin-bottom: 15px;">Reuniones relacionadas</h3>
+                <div id="aexp-reu-lista"></div>
+            </div>
+        </section>
+
+
+
+        <section id="view-com-calendario" class="view-section">
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <h1 class="page-title">Calendario Comercial</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">Selecciona un día en el calendario para programar, o revisa la lista de abajo para gestionar.</p>
+                </div>
+                <button class="btn-primary" id="btn-nueva-reunion" style="width: auto; padding: 10px 20px;">+ Nueva reunión</button>
+            </div>
+
+                        <!-- CALENDARIO -->
+            <div class="table-container" style="margin-bottom: 25px;">
+                <div class="cal-barra">
+                    <button id="cal-prev" class="cal-flecha" aria-label="Mes anterior">&lt;</button>
+                    <h2 id="cal-titulo"></h2>
+                    <button id="cal-next" class="cal-flecha" aria-label="Mes siguiente">&gt;</button>
+                </div>
+                <div class="cal-leyenda">
+                    <span><i style="background: var(--primary-red);"></i>Cliente</span>
+                    <span><i style="background: #3B82F6;"></i>Alianza</span>
+                </div>
+                <div id="cal-contenedor"></div>
+            </div>
+
+            <!-- FILTROS (entre el calendario y el listado) -->
+            <div class="table-container" style="margin-bottom: 25px;">
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filter-reunion-texto" class="filter-input" placeholder="Buscar por empresa o título" style="min-width: 240px;">
+                    <select id="filter-reunion-tipo" class="filter-select" style="width: 170px;">
+                        <option value="">Clientes y alianzas</option>
+                        <option value="Cliente">Solo clientes</option>
+                        <option value="Alianza">Solo alianzas</option>
+                    </select>
+                    <select id="filter-reunion-estatus" class="filter-select" style="width: 170px;">
+                        <option value="">Todos los estados</option>
+                        <option>Programada</option><option>Realizada</option><option>Cancelada</option><option>Reprogramada</option>
+                    </select>
+                    <div class="filtros-fecha">
+                        Del <input type="date" id="filter-reunion-desde" class="filter-input">
+                        al <input type="date" id="filter-reunion-hasta" class="filter-input">
+                    </div>
+                    <button class="btn-secondary" id="btn-limpiar-filtros-reuniones">Limpiar</button>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <div class="table-filters" style="justify-content: space-between;">
+                    <h3 style="font-size: 1.05rem;">Listado de reuniones</h3>
+                    <select id="reuniones-listado" class="filter-select" style="width: 220px;">
+                        <option value="periodo">Periodo que se muestra</option>
+                        <option value="proximas">Próximas</option>
+                        <option value="todas">Todas</option>
+                    </select>
+                </div>
+                <div class="tabla-scroll">
+                    <table class="tickets-table" style="min-width: 1100px;">
+                        <thead>
+                            <tr><th>Empresa</th><th>Cartera</th><th>Título</th><th>Fecha</th><th>Hora</th><th>Responsable</th><th>Modalidad</th><th>Enlace</th><th>Estado</th><th>Acciones</th></tr>
+                        </thead>
+                        <tbody id="reuniones-tbody"><tr><td colspan="10" style="text-align: center; padding: 40px; color: #9CA3AF;">Cargando…</td></tr></tbody>
+                    </table>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #E5E7EB;">
+                    <span id="reuniones-pagination-info" style="font-size: 0.85rem; color: var(--text-light);">Mostrando 0 de 0 registros</span>
+                    <div id="reuniones-pagination" style="display: flex; gap: 5px;"></div>
+                </div>
+            </div>
+        </section>
+
+
+        <section id="view-com-documentos" class="view-section">
+            <h1 class="page-title">Documentos Comerciales</h1>
+            <div class="title-underline"></div>
+            <p style="color: var(--text-light); font-size: 0.95rem; margin-bottom: 20px;">Archivos de cada empresa (clientes y alianzas) y plantillas generales del área.</p>
+
+            <div style="display: flex; gap: 5px; border-bottom: 2px solid #E5E7EB; margin-bottom: 25px;">
+                <button class="doc-tab" data-tab="empresas" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--primary-red); border-bottom: 2px solid var(--primary-red);">Documentos por empresa</button>
+                <button class="doc-tab" data-tab="plantillas" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; margin-bottom: -2px; color: var(--text-light); border-bottom: 2px solid transparent;">Plantillas comerciales</button>
+            </div>
+
+            <!-- Documentos por empresa -->
+            <div id="doc-panel-empresas">
+                <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
+                    <button class="btn-primary" id="btn-subir-documento" style="width: auto; padding: 10px 20px;">+ Subir documento</button>
+                </div>
+                <div class="table-container">
+                    <div class="table-filters" style="flex-wrap: wrap;">
+                        <input type="text" id="filter-doc-texto" class="filter-input" placeholder="Buscar por archivo o empresa" style="min-width: 240px;">
+                        <select id="filter-doc-tipo" class="filter-select" style="width: 230px;"><option value="">Todos los tipos</option><option>Cotización</option><option>Presentación comercial</option><option>Convenio</option><option>Acuerdo</option><option>Documentación de ventas</option><option>Documento de colaboración</option><option>Otro</option></select>
+                        <select id="filter-doc-cartera" class="filter-select" style="width: 190px;"><option value="">Clientes y alianzas</option><option value="Cliente">Solo clientes</option><option value="Alianza">Solo alianzas</option></select>
+                        <button class="btn-secondary" id="btn-limpiar-filtros-docs">Limpiar</button>
+                    </div>
+                    <div class="tabla-scroll">
+                        <table class="tickets-table" style="min-width: 980px;">
+                            <thead><tr><th>Archivo</th><th>Tipo</th><th>Empresa</th><th>Cartera</th><th>Fecha de carga</th><th>Subido por</th><th>Acciones</th></tr></thead>
+                            <tbody id="documentos-tbody"><tr><td colspan="7" style="text-align: center; padding: 40px; color: #9CA3AF;">Cargando…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-top: 1px solid #E5E7EB;">
+                        <span id="documentos-pagination-info" style="font-size: 0.85rem; color: var(--text-light);">Mostrando 0 de 0 registros</span>
+                        <div id="documentos-pagination" style="display: flex; gap: 5px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Plantillas -->
+            <div id="doc-panel-plantillas" style="display: none;">
+                <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
+                    <button class="btn-primary solo-admin" id="com-btn-subir-plantilla" style="width: auto; padding: 10px 20px;" hidden>+ Subir plantilla</button>
+                </div>
+                <div class="table-container">
+                    <div class="table-filters" style="flex-wrap: wrap;">
+                        <input type="text" id="filter-plantilla-texto" class="filter-input" placeholder="Buscar plantilla" style="min-width: 240px;">
+                        <select id="filter-plantilla-categoria" class="filter-select" style="width: 230px;"><option value="">Todas las categorías</option><option>Cotización</option><option>Presentación comercial</option><option>Propuesta</option><option>Otro</option></select>
+                    </div>
+                    <div class="tabla-scroll">
+                        <table class="tickets-table" style="min-width: 900px;">
+                            <thead><tr><th>Nombre</th><th>Categoría</th><th>Archivo</th><th>Fecha de carga</th><th>Estado</th><th>Acciones</th></tr></thead>
+                            <tbody id="plantillas-tbody"><tr><td colspan="6" style="text-align: center; padding: 40px; color: #9CA3AF;">Cargando…</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+
+        <section id="view-com-catalogos" class="view-section">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <h1 class="page-title">Catálogos Comerciales</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">Opciones que aparecen en los formularios. No se eliminan: se desactivan para conservar el historial.</p>
+                </div>
+                <button class="btn-primary" id="btn-nueva-opcion" style="width: auto; padding: 10px 20px;">+ Nueva opción</button>
+            </div>
+
+            <div class="cat-layout">
+                <div class="card cat-menu">
+                    <div id="cat-menu">
+                        <button class="cat-item" data-cat="giros"><span>Giro (clientes)</span><span class="cat-item-n">0</span></button>
+                        <button class="cat-item" data-cat="tipos_alianza"><span>Tipo / giro (alianzas)</span><span class="cat-item-n">0</span></button>
+                        <button class="cat-item" data-cat="paises"><span>País</span><span class="cat-item-n">0</span></button>
+                        <button class="cat-item" data-cat="erp"><span>ERP</span><span class="cat-item-n">0</span></button>
+                        <button class="cat-item" data-cat="redes"><span>Red social</span><span class="cat-item-n">0</span></button>
+                        <button class="cat-item" data-cat="status"><span>Estado comercial</span><span class="cat-item-n">0</span></button>
+                        <button class="cat-item" data-cat="intentos"><span>Intento de contacto</span><span class="cat-item-n">0</span></button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="card" style="padding: 20px 25px; margin-bottom: 15px;">
+                        <h2 id="cat-titulo" style="font-size: 1.15rem; margin-bottom: 4px;">-</h2>
+                        <p id="cat-descripcion" style="color: var(--text-light); font-size: 0.9rem;"></p>
+                        <div id="cat-aviso" class="cat-aviso" style="display: none;"></div>
+                    </div>
+                    <div class="table-container">
+                        <div class="table-filters">
+                            <input type="text" id="filter-cat-texto" class="filter-input" placeholder="Buscar opción" style="min-width: 240px;">
+                        </div>
+                        <div class="tabla-scroll">
+                            <table class="tickets-table" style="min-width: 760px;">
+                                <thead id="cat-thead"></thead>
+                                <tbody id="cat-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =========================================
+             MODAL: NUEVA / EDITAR EMPRESA (CLIENTE)
+             ========================================= -->
+        <div class="modal-overlay" id="cliente-modal">
+            <div class="modal-content" style="max-width: 700px; max-height: 90vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2>Nueva empresa</h2>
+                    <button class="modal-close" id="btn-cerrar-modal-cliente">✕</button>
+                </div>
+                <div class="modal-body">
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 0 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">A. Información general</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>Empresa *</label><input type="text" id="cliente-empresa" class="form-control" placeholder="Nombre de la empresa"></div>
+                        <div class="form-group"><label>Giro</label><select id="cliente-giro" class="form-control"></select></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>País</label><select id="cliente-pais" class="form-control"></select></div>
+                        <div class="form-group"><label>Estado</label><input type="text" id="cliente-estado-region" class="form-control" placeholder="Estado o entidad geográfica"></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Ubicación</label><input type="text" id="cliente-ubicacion" class="form-control" placeholder="Dirección o ubicación"></div>
+                        <div class="form-group"><label>Sitio web</label><input type="text" id="cliente-sitio-web" class="form-control" placeholder="www.empresa.com"></div>
+                    </div>
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">B. Información de contacto</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>Nombre del contacto</label><input type="text" id="cliente-contacto" class="form-control" placeholder="Persona de contacto"></div>
+                        <div class="form-group"><label>Cargo</label><input type="text" id="cliente-cargo" class="form-control" placeholder="Puesto de la persona"></div>
+                    </div>
+                    <div class="form-group"><label>Red social</label><select id="cliente-red-social" class="form-control"></select></div>
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">C. Información tecnológica</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>ERP</label><select id="cliente-erp" class="form-control"></select></div>
+                        <div class="form-group"><label>Versión del ERP</label><input type="text" id="cliente-version-erp" class="form-control" placeholder="Ej. S/4HANA"></div>
+                    </div>
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">D. Seguimiento comercial</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>Número</label><input type="text" id="cliente-numero" class="form-control" placeholder="" readonly></div>
+                        <div class="form-group"><label>Fecha</label><input type="date" id="cliente-fecha" class="form-control" placeholder=""></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Estado</label><select id="cliente-status" class="form-control"></select></div>
+                        <div class="form-group"><label>Intento</label><select id="cliente-intento" class="form-control"></select></div>
+                    </div>
+                    <div class="form-group" id="grp-cliente-comentario">
+                        <label>Comentarios</label>
+                        <textarea id="cliente-comentario" class="form-control" rows="3" placeholder="Resumen del primer seguimiento (se guarda en el historial)"></textarea>
+                    </div>
+                    <div class="form-group" id="grp-cliente-observaciones" style="display: none;">
+                        <label>Observaciones generales</label>
+                        <textarea id="cliente-observaciones" class="form-control" rows="3" placeholder="Notas generales de la empresa"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-modal-cliente">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-cliente">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================
+             MODAL: NUEVA / EDITAR EMPRESA (CLIENTE)
+             ========================================= -->
+        <div class="modal-overlay" id="alianza-modal">
+            <div class="modal-content" style="max-width: 700px; max-height: 90vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2>Nueva alianza</h2>
+                    <button class="modal-close" id="btn-cerrar-modal-alianza">✕</button>
+                </div>
+                <div class="modal-body">
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 0 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">A. Información general</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>Empresa *</label><input type="text" id="alianza-empresa" class="form-control" placeholder="Nombre de la empresa"></div>
+                        <div class="form-group"><label>Tipo</label><select id="alianza-tipo" class="form-control"></select></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>País</label><select id="alianza-pais" class="form-control"></select></div>
+                        <div class="form-group"><label>Estado</label><input type="text" id="alianza-estado-region" class="form-control" placeholder="Estado o entidad geográfica"></div>
+                    </div>
+                    <div class="form-group"><label>Sitio web</label><input type="text" id="alianza-sitio-web" class="form-control" placeholder="www.empresa.com"></div>
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">B. Información de contacto</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>Nombre del contacto</label><input type="text" id="alianza-contacto" class="form-control" placeholder="Persona de contacto"></div>
+                        <div class="form-group"><label>Cargo</label><input type="text" id="alianza-cargo" class="form-control" placeholder="Puesto de la persona"></div>
+                    </div>
+                    <div class="form-group"><label>Red social</label><select id="alianza-red-social" class="form-control"></select></div>
+
+                    <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">C. Seguimiento comercial</h3>
+                    <div class="form-row">
+                        <div class="form-group"><label>Número</label><input type="text" id="alianza-numero" class="form-control" placeholder="" readonly></div>
+                        <div class="form-group"><label>Fecha</label><input type="date" id="alianza-fecha" class="form-control" placeholder=""></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Estado</label><select id="alianza-status" class="form-control"></select></div>
+                        <div class="form-group"><label>Intento</label><select id="alianza-intento" class="form-control"></select></div>
+                    </div>
+                    <div class="form-group" id="grp-alianza-comentario">
+                        <label>Comentarios</label>
+                        <textarea id="alianza-comentario" class="form-control" rows="3" placeholder="Resumen del primer seguimiento (se guarda en el historial)"></textarea>
+                    </div>
+                    <div class="form-group" id="grp-alianza-observaciones" style="display: none;">
+                        <label>Observaciones generales</label>
+                        <textarea id="alianza-observaciones" class="form-control" rows="3" placeholder="Notas generales de la empresa"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-modal-alianza">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-alianza">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- =========================================
+             MODAL: NUEVA / EDITAR REUNIÓN
+             ========================================= -->
+        <div class="modal-overlay" id="reunion-modal">
+            <div class="modal-content" style="max-width: 680px; max-height: 90vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2 id="reunion-modal-titulo">Nueva reunión</h2>
+                    <button class="modal-close" id="btn-cerrar-modal-reunion">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group"><label>Título de la reunión *</label><input type="text" id="reunion-titulo" class="form-control" placeholder="Ej. Presentación de servicios"></div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Tipo de cartera *</label>
+                            <select id="reunion-tipo" class="form-control"><option value="cliente">Cliente</option><option value="alianza">Alianza</option></select></div>
+                        <div class="form-group"><label>Empresa *</label><select id="reunion-empresa" class="form-control"></select></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Fecha *</label><input type="date" id="reunion-fecha" class="form-control" placeholder=""></div>
+                        <div class="form-group"><label>Hora de inicio *</label><input type="time" id="reunion-hora-inicio" class="form-control" placeholder=""></div>
+                        <div class="form-group"><label>Hora de finalización</label><input type="time" id="reunion-hora-fin" class="form-control" placeholder=""></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Responsable *</label><select id="reunion-responsable" class="form-control"></select></div>
+                        <div class="form-group"><label>Modalidad</label>
+                            <select id="reunion-modalidad" class="form-control"><option>En línea</option><option>Presencial</option></select></div>
+                    </div>
+                    <div class="form-group" id="grp-reunion-liga"><label>Enlace de Google Meet</label>
+                        <input type="text" id="reunion-liga" class="form-control" placeholder="https://meet.google.com/..."></div>
+                    <div class="form-group"><label>Descripción u observaciones</label>
+                        <textarea id="reunion-descripcion" class="form-control" rows="3"></textarea></div>
+                    <div class="form-group"><label>Estado</label>
+                        <select id="reunion-estatus" class="form-control"><option>Programada</option><option>Realizada</option><option>Cancelada</option><option>Reprogramada</option></select></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-modal-reunion">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-reunion">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================
+             MODAL: DETALLE DE REUNIÓN
+             ========================================= -->
+        <div class="modal-overlay" id="reunion-detalle-modal">
+            <div class="modal-content" style="max-width: 560px; max-height: 90vh; overflow-y: auto;">
+                <div class="modal-header">
+                    <h2 id="rdet-titulo">Reunión</h2>
+                    <button class="modal-close" id="btn-cerrar-detalle-reunion">✕</button>
+                </div>
+                <div class="modal-body">
+                    <p style="margin-bottom: 14px;"><span class="badge-status" id="rdet-estatus">-</span></p>
+                    <p class="exp-dato"><span>Empresa:</span> <strong id="rdet-empresa">-</strong></p>
+                    <p class="exp-dato"><span>Cartera:</span> <strong id="rdet-tipo">-</strong></p>
+                    <p class="exp-dato"><span>Fecha:</span> <strong id="rdet-fecha">-</strong></p>
+                    <p class="exp-dato"><span>Horario:</span> <strong id="rdet-hora">-</strong></p>
+                    <p class="exp-dato"><span>Responsable:</span> <strong id="rdet-responsable">-</strong></p>
+                    <p class="exp-dato"><span>Modalidad:</span> <strong id="rdet-modalidad">-</strong></p>
+                    <p class="exp-dato"><span>Enlace de Meet:</span> <strong id="rdet-liga">-</strong></p>
+                    <p class="exp-dato"><span>Observaciones:</span></p>
+                    <p id="rdet-descripcion" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6; white-space: pre-wrap;"></p>
+                    <p id="rdet-registro" style="font-size: 0.78rem; color: #9CA3AF; margin-top: 14px;"></p>
+                </div>
+                <div class="modal-footer" style="flex-wrap: wrap;">
+                    <div id="grp-reunion-acciones" style="display: flex; gap: 8px; margin-right: auto; flex-wrap: wrap;">
+                        <button class="btn-secondary" id="btn-reunion-editar">Editar</button>
+                        <button class="btn-secondary" id="btn-reunion-realizada">Marcar como realizada</button>
+                        <button class="btn-peligro" id="btn-reunion-cancelar">Cancelar reunión</button>
+                    </div>
+                    <button class="btn-primary" style="width: auto;" id="btn-detalle-cerrar">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- =========================================
+             MODAL: SUBIR DOCUMENTO DE UNA EMPRESA
+             ========================================= -->
+        <div class="modal-overlay" id="documento-modal">
+            <div class="modal-content" style="max-width: 560px;">
+                <div class="modal-header"><h2>Subir documento</h2><button class="modal-close" id="btn-cerrar-modal-documento">✕</button></div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group"><label>Cartera *</label><select id="doc-tipo-cartera" class="form-control"><option value="cliente">Cliente</option><option value="alianza">Alianza</option></select></div>
+                        <div class="form-group"><label>Empresa *</label><select id="doc-empresa" class="form-control"></select></div>
+                    </div>
+                    <div class="form-group"><label>Tipo de documento *</label><select id="doc-tipo-documento" class="form-control"><option value="">Selecciona un tipo</option><option>Cotización</option><option>Presentación comercial</option><option>Convenio</option><option>Acuerdo</option><option>Documentación de ventas</option><option>Documento de colaboración</option><option>Otro</option></select></div>
+                    <div class="form-group"><label>Archivo *</label><input type="file" id="doc-archivo" class="form-control" accept=".pdf,.doc,.docx,.xlsx,.pptx,.txt">
+                        <small style="color: var(--text-light);">PDF, Word, Excel, PowerPoint o TXT. Máximo 10 MB.</small></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-modal-documento">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-documento">Subir</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- =========================================
+             MODAL: PLANTILLA COMERCIAL
+             ========================================= -->
+        <div class="modal-overlay" id="plantilla-modal">
+            <div class="modal-content" style="max-width: 560px;">
+                <div class="modal-header"><h2 id="plantilla-modal-titulo">Subir plantilla</h2><button class="modal-close" id="btn-cerrar-modal-plantilla">✕</button></div>
+                <div class="modal-body">
+                    <div class="form-group"><label>Nombre de la plantilla *</label><input type="text" id="plantilla-nombre" class="form-control" placeholder="Ej. Cotización estándar"></div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Categoría *</label><select id="plantilla-categoria" class="form-control"><option value="">Selecciona una categoría</option><option>Cotización</option><option>Presentación comercial</option><option>Propuesta</option><option>Otro</option></select></div>
+                        <div class="form-group"><label>Estado</label><select id="plantilla-activo" class="form-control"><option value="1">Activa</option><option value="0">Inactiva</option></select></div>
+                    </div>
+                    <div class="form-group"><label>Descripción (opcional)</label><textarea id="plantilla-descripcion" class="form-control" rows="2"></textarea></div>
+                    <div class="form-group"><label>Archivo</label><input type="file" id="plantilla-archivo" class="form-control" accept=".pdf,.doc,.docx,.xlsx,.pptx,.txt">
+                        <small id="plantilla-archivo-ayuda" style="color: var(--text-light);"></small></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-modal-plantilla">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-plantilla">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- =========================================
+             MODAL: NUEVA / EDITAR OPCIÓN DE CATÁLOGO
+             ========================================= -->
+        <div class="modal-overlay" id="opcion-modal">
+            <div class="modal-content" style="max-width: 500px;">
+                <div class="modal-header"><h2 id="opcion-modal-titulo">Nueva opción</h2><button class="modal-close" id="btn-cerrar-modal-opcion">✕</button></div>
+                <div class="modal-body">
+                    <div class="form-group"><label>Nombre *</label><input type="text" id="opcion-nombre" class="form-control" maxlength="120"></div>
+                    <div class="form-group" id="grp-opcion-iso"><label>Código ISO (2 letras)</label><input type="text" id="opcion-iso" class="form-control" maxlength="2" placeholder="Ej. MX" style="text-transform: uppercase; width: 120px;"></div>
+                    <div class="form-group" id="grp-opcion-carteras">
+                        <label>Se usa en</label>
+                        <label style="display: flex; gap: 8px; align-items: center; font-weight: 400; margin-top: 6px;"><input type="checkbox" id="opcion-clientes" checked> Cartera de Clientes</label>
+                        <label style="display: flex; gap: 8px; align-items: center; font-weight: 400; margin-top: 6px;"><input type="checkbox" id="opcion-alianzas" checked> Cartera de Alianzas</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-modal-opcion">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-opcion">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+
     </main>
 
     <!-- =========================================
@@ -1323,6 +2162,35 @@
                 <div class="form-group"><label>Observaciones</label><textarea id="interview-observaciones" class="form-control" rows="2" placeholder="Notas adicionales..."></textarea></div>
             </div>
             <div class="modal-footer"><button class="btn-secondary" id="btn-cancelar-modal-interview">Cancelar</button><button class="btn-primary" style="width: auto;" id="btn-guardar-interview">Guardar Entrevista</button></div>
+        </div>
+    </div>
+
+    <!-- MODAL: DETALLE DE ENTREVISTA -->
+    <div class="modal-overlay" id="interview-detail-modal">
+        <div class="modal-content" style="max-width: 560px; max-height: 90vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h2 id="edet-titulo">Entrevista</h2>
+                <button class="modal-close" id="btn-cerrar-detalle-entrevista">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin-bottom: 14px;"><span class="badge-status" id="edet-estatus">-</span></p>
+                <p class="exp-dato"><span>Tipo:</span> <strong id="edet-tipo">-</strong></p>
+                <p class="exp-dato"><span>Entrevista:</span> <strong id="edet-filtro">-</strong></p>
+                <p class="exp-dato"><span>Fecha:</span> <strong id="edet-fecha">-</strong></p>
+                <p class="exp-dato"><span>Hora:</span> <strong id="edet-hora">-</strong></p>
+                <p class="exp-dato"><span>Modalidad:</span> <strong id="edet-modalidad">-</strong></p>
+                <p class="exp-dato"><span>Enlace de Meet:</span> <strong id="edet-enlace">-</strong></p>
+                <p class="exp-dato"><span>Observaciones:</span></p>
+                <p id="edet-observaciones" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6; white-space: pre-wrap;"></p>
+            </div>
+            <div class="modal-footer" style="flex-wrap: wrap;">
+                <div style="display: flex; gap: 8px; margin-right: auto; flex-wrap: wrap;">
+                    <button class="btn-secondary" id="btn-entrevista-editar">Editar</button>
+                    <button class="btn-secondary" id="btn-entrevista-realizada">Marcar como realizada</button>
+                    <button class="btn-peligro" id="btn-entrevista-cancelar">Cancelar entrevista</button>
+                </div>
+                <button class="btn-primary" style="width: auto;" id="btn-detalle-entrevista-cerrar">Cerrar</button>
+            </div>
         </div>
     </div>
 

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 // Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
 require_once __DIR__ . '/../_auth.php';
+require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 
 const ESTATUS_VALIDOS = ['Programada', 'Realizada', 'Cancelada', 'No asistio'];
 
@@ -55,6 +56,42 @@ function existeEntrevista(mysqli $c, int $id): bool
     return $st->get_result()->num_rows > 0;
 }
 
+/**
+ * Aviso de entrevista (como las reuniones comerciales): le llega a todo el equipo con el módulo RH y a
+ * Administración, menos a quien hizo el cambio. Ej.: "Entrevista con Ana López (Trainee, filtro 2) · 9 dic 2026 10:00".
+ */
+function avisarEntrevista(mysqli $c, int $id, string $titulo, string $detalle = ''): void
+{
+    try {
+        $st = $c->prepare(
+            "SELECT a.fecha_entrevista AS fecha, TIME_FORMAT(a.hora_entrevista, '%H:%i') AS hora, a.modalidad, a.numero_filtro,
+                    IF(a.id_trainee IS NOT NULL, 'Trainee', 'JCF') AS tipo,
+                    COALESCE(CONCAT(t.nombre, ' ', t.apellidos), CONCAT(j.nombre, ' ', j.apellidos), 'un candidato') AS candidato
+             FROM agenda_entrevistas a
+             LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
+             LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+             WHERE a.id_agenda = ?"
+        );
+        $st->bind_param('i', $id);
+        $st->execute();
+        $e = $st->get_result()->fetch_assoc();
+        if (!$e) {
+            return;
+        }
+        $fecha = DateTime::createFromFormat('Y-m-d', $e['fecha']);
+        $mensaje = "Entrevista con {$e['candidato']} ({$e['tipo']}, filtro {$e['numero_filtro']}) · "
+            . ($fecha ? $fecha->format('d/m/Y') : $e['fecha']) . " {$e['hora']} · {$e['modalidad']}"
+            . ($detalle !== '' ? ". {$detalle}" : '');
+
+        $destinos = array_map(static fn(array $f): array => ['empleado', (int)$f['id_empleado']], empleadosConModulo($c, MOD_RH));
+        $destinos = array_merge($destinos, destinosAdministracion($c));
+        $actor = usuarioActual();
+        notificar($c, $destinos, 'entrevista', $titulo, $mensaje, null, $actor !== null ? destinoDeSesion($actor) : null);
+    } catch (Throwable $ex) {
+        error_log('[Innology] Aviso de entrevista: ' . $ex->getMessage());
+    }
+}
+
 function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 {
     try {
@@ -67,6 +104,8 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
     }
+    // Todo movimiento de RH le llega también a Administración (php/_notificaciones.php)
+    avisarMovimientoBitacora($c, 'RH', 'agenda_entrevistas', $descripcion);
 }
 
 try {
@@ -160,6 +199,7 @@ try {
             );
             $st->execute();
             $nuevoId = (int)$conexion->insert_id;
+            avisarEntrevista($conexion, $nuevoId, 'Nueva entrevista programada');
             bitacora($conexion, 'INSERT', $nuevoId, "Entrevista programada ({$tipo} #{$candidatoId}, filtro {$numeroFiltro}) el {$d['fecha']} {$d['hora']}");
             responder(201, ['ok' => true, 'data' => ['id' => $nuevoId]]);
 
@@ -170,6 +210,10 @@ try {
                 responder(404, ['ok' => false, 'error' => 'La entrevista no existe.']);
             }
             $d = limpiarDatos($in);
+            $antes = $conexion->prepare("SELECT fecha_entrevista, TIME_FORMAT(hora_entrevista, '%H:%i') AS hora, estatus FROM agenda_entrevistas WHERE id_agenda = ?");
+            $antes->bind_param('i', $id);
+            $antes->execute();
+            $previa = $antes->get_result()->fetch_assoc();
             $st = $conexion->prepare(
                 'UPDATE agenda_entrevistas
                  SET fecha_entrevista = ?, hora_entrevista = ?, modalidad = ?,
@@ -181,6 +225,13 @@ try {
                 $d['fecha'], $d['hora'], $d['modalidad'], $d['enlace'], $d['estatus'], $d['observaciones'], $id
             );
             $st->execute();
+            if ($d['estatus'] === 'Cancelada' && $previa['estatus'] !== 'Cancelada') {
+                avisarEntrevista($conexion, $id, 'Entrevista cancelada');
+            } elseif ($previa['fecha_entrevista'] !== $d['fecha'] || $previa['hora'] !== $d['hora']) {
+                avisarEntrevista($conexion, $id, 'Entrevista reprogramada', "Antes: {$previa['fecha_entrevista']} {$previa['hora']}");
+            } else {
+                avisarEntrevista($conexion, $id, 'Entrevista actualizada', $d['estatus'] !== $previa['estatus'] ? "Estado: {$d['estatus']}" : '');
+            }
             bitacora($conexion, 'UPDATE', $id, "Entrevista modificada: {$d['fecha']} {$d['hora']} ({$d['estatus']})");
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 
@@ -197,6 +248,8 @@ try {
             $st = $conexion->prepare('UPDATE agenda_entrevistas SET estatus = ? WHERE id_agenda = ?');
             $st->bind_param('si', $estatus, $id);
             $st->execute();
+            $etiqueta = ['Realizada' => 'Entrevista realizada', 'Cancelada' => 'Entrevista cancelada', 'No asistio' => 'El candidato no asistió'][$estatus] ?? 'Entrevista actualizada';
+            avisarEntrevista($conexion, $id, $etiqueta, "Estado: {$estatus}");
             bitacora($conexion, 'UPDATE', $id, "Cambio de estado de la entrevista a {$estatus}");
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 

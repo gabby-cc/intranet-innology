@@ -45,6 +45,8 @@ try {
 
     bitacoraSistema($conexion, $tabla, $idReg, 'UPDATE', ($estabaActivo ? 'Usuario desactivado: ' : 'Usuario activado: ') . $actual['correo'], (int)$sesion['id']);
 
+    avisarMovimiento($conexion, 'Usuarios', ($estabaActivo ? 'Desactivó al usuario ' : 'Activó al usuario ') . $actual['correo'] . '.', 'view-usuarios', 'usuario');
+
     responder(200, ['ok' => true, 'data' => ['usuario' => consultarUsuarios($conexion, true, $tipo, $idReg)[0]]]);
 
 } catch (InvalidArgumentException $e) {

@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 try {
     require_once __DIR__ . '/../conexion.php';
     $sesion = requerirSesion();
+    generarRecordatorios($conexion, $sesion);   // reuniones / entrevistas de hoy y mañana (una sola vez cada una)
     [$tipo, $id] = destinoDeSesion($sesion);
     $columna = $tipo === 'cliente' ? 'n.id_cliente_destino' : 'n.id_empleado_destino';
 

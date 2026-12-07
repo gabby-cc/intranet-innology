@@ -210,6 +210,8 @@ try {
         ($editando ? 'Usuario modificado: ' : 'Usuario creado: ') . $correo, (int)$sesion['id']
     );
 
+    avisarMovimiento($conexion, 'Usuarios', ($editando ? 'Modificó al usuario ' : 'Creó al usuario ') . $correo . '.', 'view-usuarios', 'usuario');
+
     responder($editando ? 200 : 201, ['ok' => true, 'data' => ['usuario' => consultarUsuarios($conexion, true, $tipo, $idReg)[0]]]);
 
 } catch (InvalidArgumentException $e) {

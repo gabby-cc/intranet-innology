@@ -89,6 +89,10 @@ export class NotificationController {
             documento: ['doc', 'DOC'],
             reunion:   ['system', 'CAL'],
             usuario:   ['doc', 'USR'],
+            entrevista:['system', 'ENT'],
+            rh:        ['doc', 'RH'],
+            comercial: ['ticket', 'COM'],
+            reporte:   ['doc', 'REP'],
         };
 
         this.list.innerHTML = avisos.map(n => {

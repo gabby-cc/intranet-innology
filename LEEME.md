@@ -10,6 +10,8 @@
    - `sql/006_modulos_restantes.sql` → **obligatorio**: tablas de notificaciones, calendario, documentos y reportes.
      También corrige los acentos dañados (`Administraci?n` → `Administración`); con el nombre dañado nadie tiene
      permisos de administrador.
+   - `sql/007_notificaciones_recordatorios.sql` → **obligatorio**: columna `clave` para los recordatorios de
+     reuniones y entrevistas (sin ella los recordatorios no se crean; lo demás sigue funcionando).
    - Ejecútalos desde phpMyAdmin (pestaña SQL o Importar) para que los acentos lleguen bien. Si usas la consola de
      MySQL, agrega `--default-character-set=utf8mb4`.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
@@ -77,7 +79,16 @@ desde su detalle, mientras siga abierto.
 ## Notificaciones
 
 Las crea el servidor (`php/_notificaciones.php`), no el navegador, así le llegan a la persona correcta en cualquier
-computadora. La campana se actualiza cada minuto. Tabla `notificaciones_ticket`: `estado_envio = 'pendiente'` significa
+computadora.
+
+- **Administración recibe todo movimiento** de cualquier módulo (`avisarMovimiento()`): Tickets, RH, Comercial,
+  Calendario, Usuarios y Reportes. En RH y Comercial sale de su función `bitacora()`, así que todo lo que se registra en
+  la bitácora también avisa. Nunca le llega a quien hizo el cambio, ni repetido a quien ya recibió un aviso más específico.
+- **Entrevistas de RH**: al programar, reprogramar, cancelar o cambiar de estado, avisa al equipo con el módulo RH.
+- **Reuniones comerciales**: avisa al responsable y a quien la registró (también si se reasigna, reprograma o cancela).
+- **Recordatorios de hoy y mañana** (`generarRecordatorios()`, al consultar la campana): reuniones del calendario,
+  entrevistas de RH y reuniones comerciales. Cada uno se crea una sola vez gracias a la columna `clave`.
+ La campana se actualiza cada minuto. Tabla `notificaciones_ticket`: `estado_envio = 'pendiente'` significa
 sin leer, y `'enviado'` significa leída (`fecha_envio` = cuándo se leyó).
 
 | Evento | Quién recibe el aviso |
@@ -113,3 +124,18 @@ datos actuales.
 
 «Próximos eventos» muestra las reuniones y, a quien tiene RH, las entrevistas. «Cumpleaños» sale de trainees y JCF
 (módulo RH). Ya no se guarda nada de esto en el navegador (`localStorage`).
+
+## Comercial
+
+Pantallas `view-com-*` dentro de `intranet.html` (menú «Comercial»). Solo las ven los empleados con el módulo
+**Comercial** (`roles_modulos` / `usuario_permisos`); los clientes nunca. Quien además tiene **Administración** puede
+editar, eliminar y administrar los catálogos; los demás agregan y consultan. Los responsables de las reuniones
+comerciales son los empleados activos con el módulo Comercial.
+
+- Servidor: `php/comercial/` (todas las peticiones pasan por `usuarioComercial()` en `_comun.php`, que usa la sesión
+  de la intranet). Archivos en `/storage/comercial`.
+- Navegador: `js/comercial/`; `main-comercial.js` exporta `iniciarComercial()` y `js/main.js` lo llama.
+- Tablas: `cartera_clientes`, `cartera_alianzas`, `reuniones_comerciales`, `comentarios_comerciales`,
+  `documentos_comerciales`, `plantillas_comerciales` y los catálogos `cat_*` (ya vienen en la base del equipo).
+- El «Inicio comercial» de la página original no se usa en la intranet (se decidió quitarlo). Sus archivos
+  (`InicioController.js`, `InicioView.js`, `php/comercial/inicio.php`) siguen en el proyecto, sin conectar.

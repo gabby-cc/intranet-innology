@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 // Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
 require_once __DIR__ . '/../_auth.php';
+require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 
 /* ---------- Validación y limpieza de los datos del formulario ---------- */
 function limpiarDatos(array $in): array
@@ -67,6 +68,8 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
     }
+    // Todo movimiento de RH le llega también a Administración (php/_notificaciones.php)
+    avisarMovimientoBitacora($c, 'RH', 'pjcf', $descripcion);
 }
 
 try {

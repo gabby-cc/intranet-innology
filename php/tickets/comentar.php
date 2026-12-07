@@ -67,6 +67,9 @@ try {
     notificar($conexion, $destinos, 'ticket', 'Nuevo comentario',
         "{$sesion['nombre']} comentó en el ticket {$ticket['folio']}: «{$resumen}»", $idTicket, $actor);
 
+    // Administración: aviso de este movimiento (no se repite a quien ya recibió uno arriba)
+    avisarMovimiento($conexion, 'Tickets', "Comentó en el ticket {$ticket['folio']}: «{$resumen}»", 'view-tickets', 'ticket', $idTicket);
+
     responder(200, ['ok' => true, 'data' => detalleTicket($conexion, $sesion, ticketOFalla($conexion, $sesion, $idTicket))]);
 
 } catch (InvalidArgumentException $e) {

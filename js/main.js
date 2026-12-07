@@ -16,6 +16,7 @@ import { pedir, esc } from './servidor.js';
  *   usuarios          → php/usuarios/    documentos         → php/documentos/
  *   reuniones         → php/reuniones/   notificaciones     → php/notificaciones/
  *   reportes          → php/reportes/    Recursos Humanos   → php/rh/
+ *   Comercial         → php/comercial/  (se arranca desde js/comercial/main-comercial.js)
  * En el navegador solo queda una copia del usuario en sessionStorage (para mostrar nombre y rol).
  */
 
@@ -51,6 +52,7 @@ const modulos = currentUser.modulos || [];
 const tieneModulo = (nombre) => modulos.includes(nombre);
 const esAdminTier = tieneModulo('Administración');   // todos los tickets, usuarios, horas y reportes
 const tieneRH = tieneModulo('RH');                   // módulo de Recursos Humanos
+const tieneComercial = currentUser.tipo === 'empleado' && tieneModulo('Comercial');   // panel de Gestión Comercial
 const nivelTickets = currentUser.nivel || null;      // 'admin' | 'consultor' | 'cliente' | null (sin acceso a tickets)
 // Id del usuario en el directorio de usuarios: "E-12" (empleado) o "C-5" (cliente)
 const miIdDirectorio = (currentUser.tipo === 'cliente' ? 'C-' : 'E-') + currentUser.id;
@@ -75,6 +77,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     const seccionRH = document.getElementById('titulo-rh')?.closest('.menu-section');
     if (seccionRH) seccionRH.style.display = tieneRH ? '' : 'none';
 
+    const seccionComercial = document.getElementById('titulo-comercial')?.closest('.menu-section');
+    if (seccionComercial) seccionComercial.style.display = tieneComercial ? '' : 'none';
+
     const menuTickets = document.querySelector('.menu-item[data-target="view-tickets"]');
     if (menuTickets) menuTickets.style.display = nivelTickets ? 'flex' : 'none';
 
@@ -93,12 +98,30 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     const menuItems = document.querySelectorAll('.menu-item');
     const views = document.querySelectorAll('.view-section');
 
+    // Desplegables del menú lateral (RH, Comercial...): solo uno abierto a la vez
+    function cerrarSubmenu(sub) {
+        sub.style.display = 'none';
+        const chev = sub.parentElement.querySelector('.chevron-icon');
+        if (chev) chev.style.transform = '';
+    }
+    function abrirSubmenu(sub) {
+        document.querySelectorAll('.submenu-list').forEach(otro => { if (otro !== sub) cerrarSubmenu(otro); });
+        sub.style.display = 'block';
+        const chev = sub.parentElement.querySelector('.chevron-icon');
+        if (chev) chev.style.transform = 'rotate(180deg)';
+        // Que se vea completo el desplegable recién abierto
+        sub.parentElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
     function switchView(targetId) {
         // Lo que no está en los módulos del usuario no se abre (el servidor también lo valida)
         if ((targetId === 'view-dashboard' || targetId === 'view-reportes' || targetId === 'view-usuarios') && !esAdminTier) {
             return;
         }
         if (targetId.startsWith('view-rh') && !tieneRH) {
+            return;
+        }
+        if (targetId.startsWith('view-com-') && !tieneComercial) {
             return;
         }
         if ((targetId === 'view-tickets' || targetId === 'view-detalle-ticket') && !nivelTickets) {
@@ -115,11 +138,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         if (activeMenu) {
             activeMenu.classList.add('active');
             const sub = activeMenu.closest('.submenu-list');
-            if (sub) {
-                sub.style.display = 'block';
-                const chev = sub.parentElement.querySelector('.chevron-icon');
-                if (chev) chev.style.transform = 'rotate(180deg)';
-            }
+            if (sub) abrirSubmenu(sub);
         }
 
         window.location.hash = targetId.replace('view-', '');
@@ -127,8 +146,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         // Al entrar a una pantalla se vuelve a consultar el servidor (otros usuarios pueden haber cambiado algo)
         if (targetId === 'view-tickets' && typeof window.recargarTickets === 'function') window.recargarTickets();
         if (targetId === 'view-calendario' && typeof window.recargarReuniones === 'function') window.recargarReuniones();
-        if (targetId === 'view-inicio' && typeof window.recargarInicio === 'function') window.recargarInicio();
-    }
+        if (targetId === 'view-inicio' && typeof window.recargarInicio === 'function') window.recargarInicio();    }
     window.switchView = switchView;
 
     menuItems.forEach(item => {
@@ -150,20 +168,19 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
 
     document.querySelectorAll('.toggle-submenu').forEach(toggle => {
         const submenu = toggle.parentElement.querySelector('.submenu-list');
-        const chevron = toggle.querySelector('.chevron-icon');
         if (!submenu) return;
 
         toggle.addEventListener('click', (e) => {
             e.stopPropagation();
             e.stopImmediatePropagation();
-            const abierto = submenu.style.display !== 'none';
-            submenu.style.display = abierto ? 'none' : 'block';
-            if (chevron) chevron.style.transform = abierto ? '' : 'rotate(180deg)';
+            if (submenu.style.display !== 'none') cerrarSubmenu(submenu);
+            else abrirSubmenu(submenu);
         });
     });
 
     const hash = window.location.hash.replace('#', '');
-    if (hash && hash !== 'detalle-ticket' && document.getElementById('view-' + hash)) {
+    // Las pantallas de detalle/expediente necesitan datos que solo existen al abrirlas desde su lista
+    if (hash && hash !== 'detalle-ticket' && !hash.includes('expediente') && document.getElementById('view-' + hash)) {
         switchView('view-' + hash);
     }
 
@@ -1235,6 +1252,23 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 },
             });
         }).catch(error => console.error('⚠️ No se pudo cargar el módulo de Recursos Humanos:', error));
+    }
+
+    // =============================================
+    // MÓDULO COMERCIAL (solo con el módulo Comercial)
+    // =============================================
+    if (tieneComercial && document.getElementById('view-com-clientes')) {
+        import('./comercial/main-comercial.js')
+            .then(({ iniciarComercial }) => iniciarComercial({
+                // (vista, menu): las pantallas de expediente marcan en el menú la cartera de la que vienen
+                navegar: (vista, menu) => {
+                    window.switchView(vista);
+                    if (menu && menu !== vista) {
+                        document.querySelector(`.menu-item[data-target="${menu}"]`)?.classList.add('active');
+                    }
+                },
+            }))
+            .catch(error => console.error('⚠️ No se pudo cargar el módulo Comercial:', error));
     }
 
 }); // Fin del DOMContentLoaded

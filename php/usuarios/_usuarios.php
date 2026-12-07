@@ -9,6 +9,7 @@ declare(strict_types=1);
  * "E-12" (empleado 12) o "C-5" (cliente 5), porque los ids de las dos tablas se repiten.
  */
 
+require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 require_once __DIR__ . '/../_auth.php';
 
 const ROL_CLIENTE = 'Solicitante';

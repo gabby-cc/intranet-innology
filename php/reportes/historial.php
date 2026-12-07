@@ -12,6 +12,7 @@ declare(strict_types=1);
  * para poder volver a generarlo desde el historial.
  */
 
+require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 require_once __DIR__ . '/../_auth.php';
 
 try {
@@ -79,7 +80,9 @@ try {
     $st->bind_param('sssisssidi', $empresa, $objetivo, $periodo, $anio, $inicio, $fin, $archivo, $totalTickets, $totalHoras, $idEmpleado);
     $st->execute();
 
-    responder(201, ['ok' => true, 'data' => ['id' => (int)$conexion->insert_id]]);
+    $idReporte = (int)$conexion->insert_id;
+    avisarMovimiento($conexion, 'Reportes', "Generó el reporte {$archivo}.", 'view-reportes', 'reporte');
+    responder(201, ['ok' => true, 'data' => ['id' => $idReporte]]);
 
 } catch (Throwable $e) {
     errorInterno($e, 'reportes/historial.php');
