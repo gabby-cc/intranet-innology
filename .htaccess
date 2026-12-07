@@ -1,0 +1,12 @@
+# Evita que el navegador use versiones viejas de la intranet guardadas en caché.
+# Con "no-cache" el navegador SÍ guarda los archivos, pero antes de usarlos le pregunta al servidor si cambiaron
+# (si no cambiaron, Apache responde "304 sin cambios" y es casi instantáneo).
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|mjs|css)$">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </FilesMatch>
+    # Las respuestas de PHP (datos de la base) nunca se guardan en caché
+    <FilesMatch "\.php$">
+        Header set Cache-Control "no-store"
+    </FilesMatch>
+</IfModule>
