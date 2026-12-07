@@ -13,7 +13,80 @@ const MIMES_PERMITIDOS = [
     'txt'  => ['text/plain'],
     'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'],
     'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip'],
+    // Documentos de la intranet y adjuntos de tickets (cada módulo indica cuáles acepta)
+    'xls'  => ['application/vnd.ms-excel', 'application/vnd.ms-office', 'application/CDFV2', 'application/x-ole-storage'],
+    'csv'  => ['text/plain', 'text/csv', 'application/csv', 'text/x-csv'],
+    'png'  => ['image/png'],
+    'jpg'  => ['image/jpeg'],
+    'jpeg' => ['image/jpeg'],
+    'zip'  => ['application/zip', 'application/x-zip-compressed'],
 ];
+
+// Extensiones que aceptan el módulo Documentos y los adjuntos de tickets
+const EXT_ARCHIVOS_GENERALES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'pptx', 'png', 'jpg', 'jpeg', 'zip'];
+const MAX_ARCHIVO_GENERAL = 10 * 1024 * 1024;   // 10 MB
+
+/** Convierte la lista de $_FILES['campo'] (varios archivos) en una lista de archivos sueltos. */
+function archivosDeCampo(string $campo): array
+{
+    if (!isset($_FILES[$campo])) {
+        return [];
+    }
+    $f = $_FILES[$campo];
+    if (!is_array($f['name'])) {
+        return [$f];
+    }
+    $lista = [];
+    foreach (array_keys($f['name']) as $i) {
+        $lista[] = [
+            'name' => $f['name'][$i], 'type' => $f['type'][$i], 'tmp_name' => $f['tmp_name'][$i],
+            'error' => $f['error'][$i], 'size' => $f['size'][$i],
+        ];
+    }
+    return $lista;
+}
+
+/** Tipo MIME real de un archivo ya guardado (para enviarlo al descargar). */
+function mimeDeArchivo(string $rutaCompleta): string
+{
+    if (class_exists('finfo')) {
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($rutaCompleta);
+        if (is_string($mime) && $mime !== '') {
+            return $mime;
+        }
+    }
+    return 'application/octet-stream';
+}
+
+/** Envía un archivo de /storage al navegador. $enLinea = true para verlo en el navegador (PDF, imágenes). */
+function enviarArchivo(string $rutaRelativa, string $nombreDescarga, bool $enLinea = false): never
+{
+    $ruta = rutaSegura($rutaRelativa);
+    if ($ruta === null || !is_file($ruta)) {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo 'El archivo ya no está disponible en el servidor.';
+        exit;
+    }
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    $mime = mimeDeArchivo($ruta);
+    $seguroEnLinea = $enLinea && in_array($mime, ['application/pdf', 'image/png', 'image/jpeg', 'text/plain'], true);
+    $ascii = preg_replace('/[^A-Za-z0-9._ -]/', '_', $nombreDescarga) ?: 'archivo';
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($ruta));
+    header('X-Content-Type-Options: nosniff');
+    header(sprintf(
+        'Content-Disposition: %s; filename="%s"; filename*=UTF-8\'\'%s',
+        $seguroEnLinea ? 'inline' : 'attachment', $ascii, rawurlencode($nombreDescarga)
+    ));
+    readfile($ruta);
+    exit;
+}
 
 /* Crea /storage/<subcarpeta> si no existe y se asegura de que el acceso directo esté bloqueado */
 function carpetaStorage(string $subcarpeta): string

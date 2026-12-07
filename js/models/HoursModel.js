@@ -5,12 +5,9 @@ export class HoursModel {
         this.ticketModel = new TicketModel();
     }
 
-    // ✅ Leer directamente del sessionStorage (donde TicketModel guarda los datos)
+    // ✅ Lee los registros de horas de los tickets (que vienen de la base de datos)
     obtenerTodosLosRegistros(filtros = {}) {
-        const ticketsGuardados = sessionStorage.getItem('innology_tickets');
-        if (!ticketsGuardados) return [];
-        
-        const tickets = JSON.parse(ticketsGuardados);
+        const tickets = this.ticketModel.getAllTickets();   // los tickets vienen de la base de datos
         let todosLosRegistros = [];
 
         tickets.forEach(ticket => {

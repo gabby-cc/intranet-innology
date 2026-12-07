@@ -1,129 +1,105 @@
+import { api } from '../usuarios/api.js';
+
+/**
+ * Los usuarios viven en la base de datos (empleados y clientes), no en el navegador.
+ *
+ * Igual que TicketModel: una copia en memoria COMPARTIDA por todas las instancias (varias pantallas hacen
+ * `new UserModel()`), lecturas síncronas y acciones de escritura asíncronas contra php/usuarios/.
+ *
+ * Lo que devuelve el servidor depende de quién pregunta:
+ *   - administración → todos los usuarios, con sus datos completos, y los catálogos del formulario
+ *   - los demás      → un directorio de cuentas activas (para elegir participantes de una reunión)
+ *
+ * El id de cada usuario es compuesto: "E-12" (empleado 12) o "C-5" (cliente 5).
+ */
+
+const estado = {
+    usuarios: [],
+    roles: [],            // [{ id, nombre, descripcion, modulos: ['Tickets', ...] }]  (solo administración)
+    paises: [],
+    perfiles: [],
+    modulosErp: [],
+    rolCliente: 'Solicitante'
+};
+
+function ordenar() {
+    estado.usuarios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
+}
+
+function guardarEnCopia(usuario) {
+    const indice = estado.usuarios.findIndex(u => u.id === usuario.id);
+    if (indice >= 0) {
+        estado.usuarios[indice] = usuario;
+    } else {
+        estado.usuarios.push(usuario);
+    }
+    ordenar();
+}
+
 export class UserModel {
-    constructor() {
-        // ✅ 1. Intentamos cargar los usuarios guardados en el navegador
-        const guardados = localStorage.getItem('innology_usuarios');
-        
-        if (guardados) {
-            this.users = JSON.parse(guardados);
-        } else {
-            // 2. Si no hay nada guardado, creamos los de prueba por defecto
-            this.users = [
-                {
-                    id: "USR-001",
-                    nombre: "Laura Méndez",
-                    correo: "laura@innology.com",
-                    password: "demo123",
-                    rol: "Administrador",
-                    perfil: "-",
-                    modulos: [],
-                    paises: [],
-                    empresa: "",
-                    paisSolicitante: "",
-                    estado: "Activo",
-                    fechaAlta: "2026-10-20"
-                },
-                {
-                    id: "USR-002",
-                    nombre: "Daniel Rojas",
-                    correo: "daniel@innology.com",
-                    password: "123",
-                    rol: "Consultor",
-                    perfil: "Técnico",
-                    modulos: ["Ventas", "Inventario"],
-                    paises: ["México", "Colombia"],
-                    empresa: "",
-                    paisSolicitante: "",
-                    estado: "Activo",
-                    fechaAlta: "2026-10-21"
-                },
-                {
-                    id: "USR-003",
-                    nombre: "Carlos Pérez",
-                    correo: "carlos@innology.com",
-                    password: "123",
-                    rol: "Solicitante",
-                    perfil: "-",
-                    modulos: [],
-                    paises: [],
-                    empresa: "Grupo Atlas",
-                    paisSolicitante: "México",
-                    estado: "Activo",
-                    fechaAlta: "2026-10-22"
-                }
-            ];
-            this.guardarUsuarios(); // Guardamos los por defecto
+
+    /* ---------- lectura (síncrona, sobre la copia en memoria) ---------- */
+
+    getAllUsers() {
+        return estado.usuarios;
+    }
+
+    getUserById(id) {
+        return estado.usuarios.find(u => u.id === id);
+    }
+
+    /** Aviso rápido antes de enviar; el servidor es quien valida de verdad (empleados y clientes a la vez). */
+    checkEmailExists(correo, excluirId = null) {
+        const buscado = String(correo).trim().toLowerCase();
+        return estado.usuarios.some(u => u.id !== excluirId && String(u.correo).toLowerCase() === buscado);
+    }
+
+    roles() {
+        return estado.roles;
+    }
+
+    rolCliente() {
+        return estado.rolCliente;
+    }
+
+    /** Roles que atienden tickets (tienen el módulo Tickets): son los que llevan perfil, módulos y países. */
+    rolesConPerfil() {
+        return estado.roles.filter(r => r.modulos.includes('Tickets')).map(r => r.nombre);
+    }
+
+    /* ---------- sincronización con el servidor ---------- */
+
+    async cargar() {
+        const data = await api('listar.php');
+        estado.usuarios = data.usuarios || [];
+        if (data.roles) {
+            estado.roles = data.roles;
+            estado.paises = data.paises || [];
+            estado.perfiles = data.perfiles || [];
+            estado.modulosErp = data.modulosErp || [];
+            estado.rolCliente = data.rolCliente || 'Solicitante';
         }
+        ordenar();
+        return estado.usuarios;
     }
 
-    // ✅ 3. Nuevo método para guardar los cambios en el almacenamiento
-    guardarUsuarios() {
-        localStorage.setItem('innology_usuarios', JSON.stringify(this.users));
-    }
-
-    getAllUsers() { return this.users; }
-    getUserById(id) { return this.users.find(u => u.id === id); }
-
-    checkEmailExists(correo, excludeId = null) {
-        return this.users.some(u => u.correo.toLowerCase() === correo.toLowerCase() && u.id !== excludeId);
-    }
-
-    createUser(userData) {
-        const lastNumber = this.users.length > 0 
-            ? Math.max(...this.users.map(u => parseInt(u.id.split('-')[1]))) 
-            : 0;
-        const newId = `USR-${String(lastNumber + 1).padStart(3, '0')}`;
-        
-        const today = new Date();
-        const fechaAlta = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-        const newUser = {
-            id: newId,
-            ...userData,
-            fechaAlta: fechaAlta
-        };
-        
-        this.users.push(newUser);
-        this.guardarUsuarios(); // ✅ Guardamos
-        return newUser;
-    }
-
-    updateUser(id, updatedData) {
-        const index = this.users.findIndex(u => u.id === id);
-        if (index !== -1) {
-            const existingUser = this.users[index];
-            const newPassword = updatedData.password && updatedData.password.trim() !== '' 
-                ? updatedData.password 
-                : existingUser.password;
-
-            this.users[index] = { 
-                ...existingUser, 
-                ...updatedData,
-                password: newPassword
-            };
-            this.guardarUsuarios(); // ✅ Guardamos
-            return true;
-        }
-        return false;
-    }
-
-    toggleStatus(id) {
-        const user = this.getUserById(id);
-        if (user) {
-            user.estado = user.estado === 'Activo' ? 'Inactivo' : 'Activo';
-            this.guardarUsuarios(); // ✅ Guardamos
-            return true;
-        }
-        return false;
-    }
-
-    // ✅ NUEVO: Método preparado para la base de datos
+    /** Catálogos para los desplegables del formulario. */
     async obtenerCatalogos() {
-        // 🔴 AQUÍ CAMBIARÁS EL CÓDIGO CUANDO CONECTES TU BD
-        // Ejemplo: return await fetch('/api/catalogos').then(res => res.json());
-        
-        return {
-            modulos: ['Ventas', 'Compras', 'Contabilidad', 'Inventario'],
-            paises: ['México', 'Colombia', 'España', 'Ecuador', 'Perú', 'Chile', 'Argentina', 'Global']
-        };
+        return { modulos: estado.modulosErp, paises: estado.paises };
+    }
+
+    /* ---------- acciones (lanzan Error si el servidor las rechaza) ---------- */
+
+    /** Crea (sin id) o edita (con id) un usuario. */
+    async guardar(datos) {
+        const data = await api('guardar.php', { method: 'POST', body: datos });
+        guardarEnCopia(data.usuario);
+        return data.usuario;
+    }
+
+    async toggleStatus(id) {
+        const data = await api('estado.php', { method: 'POST', body: { id } });
+        guardarEnCopia(data.usuario);
+        return data.usuario;
     }
 }

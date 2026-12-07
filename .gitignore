@@ -1,3 +1,6 @@
 storage/*
 !storage/.htaccess
 !storage/plantillas/
+
+# Datos de conexión de cada entorno: no se suben a Git (cada quien crea el suyo desde conexion.example.php)
+php/conexion.php

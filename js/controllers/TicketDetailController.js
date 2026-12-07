@@ -1,5 +1,4 @@
 import { TicketModel } from '../models/TicketModel.js';
-import { UserModel } from '../models/UserModel.js';
 
 export class TicketDetailController {
     constructor(model, userRole = 'cliente', currentUser = 'Laura Méndez') {
@@ -66,6 +65,9 @@ export class TicketDetailController {
         const btnGuardarSolucion = document.getElementById('btn-guardar-solucion');
         if (btnGuardarSolucion) btnGuardarSolucion.onclick = () => this.guardarSolucion();
 
+        const btnAdjuntar = document.getElementById('btn-dt-adjuntar');
+        if (btnAdjuntar) btnAdjuntar.addEventListener('click', () => this.adjuntarArchivos());
+
         if (this.userRole === 'admin') {
             const btnCerrar = document.getElementById('btn-cerrar-ticket');
             if (btnCerrar) btnCerrar.addEventListener('click', () => this.cerrarTicket());
@@ -99,7 +101,7 @@ export class TicketDetailController {
         if (btnConfirmarHours) btnConfirmarHours.addEventListener('click', () => this.confirmarHoras());
     }
 
-    openTicket(ticketId) {
+    async openTicket(ticketId) {
         const ticket = this.model.getTicketById(ticketId);
         if (!ticket) {
             console.error('❌ No se encontró el ticket', ticketId);
@@ -107,11 +109,20 @@ export class TicketDetailController {
             return;
         }
 
+        // Comentarios, soluciones, historial y horas se piden al servidor
+        try {
+            await this.model.cargarDetalle(ticketId);
+        } catch (error) {
+            console.error('❌ No se pudo cargar el detalle del ticket', ticketId, error);
+            alert('No se pudo cargar el detalle del ticket: ' + error.message);
+            return;
+        }
+
         try {
             this.loadTicket(ticketId);
         } catch (error) {
-            console.error('❌ Error al cargar el detalle del ticket', ticketId, error);
-            alert('⚠️ [DEPURACIÓN] Error al cargar el detalle: ' + error.message);
+            console.error('❌ Error al mostrar el detalle del ticket', ticketId, error);
+            alert('⚠️ [DEPURACIÓN] Error al mostrar el detalle: ' + error.message);
         }
 
         this.goTo('view-detalle-ticket');
@@ -132,7 +143,7 @@ export class TicketDetailController {
         this.setText('dt-title', ticket.title);
         
         const statusClass = ticket.status === 'En atención' ? 'atencion' : ticket.status === 'En espera' ? 'espera' : ticket.status === 'Resuelto' ? 'resuelto' : 'abierto';
-        const priorityClass = ticket.priority === 'Alta' ? 'alta' : ticket.priority === 'Media' ? 'media' : 'baja';
+        const priorityClass = ['Alta', 'Critica', 'Crítica'].includes(ticket.priority) ? 'alta' : ticket.priority === 'Media' ? 'media' : 'baja';
         
         const statusEl = document.getElementById('dt-status');
         if (statusEl) { statusEl.textContent = ticket.status; statusEl.className = 'badge-status ' + statusClass; }
@@ -145,11 +156,10 @@ export class TicketDetailController {
         this.setText('dt-tipo', ticket.tipoTicket || '-');
         this.setText('dt-pais', ticket.pais || '-');
 
-        const esFuncional = ticket.tipoTicket === 'Funcional';
         const show = (id, visible) => { const el = document.getElementById(id); if (el) el.style.display = visible ? 'block' : 'none'; };
-        show('dt-row-modulo', esFuncional);
-        show('dt-row-sistema', !esFuncional);
-        show('dt-row-ambiente', !esFuncional);
+        show('dt-row-modulo', !!ticket.modulo);
+        show('dt-row-sistema', !!ticket.sistema);
+        show('dt-row-ambiente', !!ticket.ambiente);
         
         this.setText('dt-modulo', ticket.modulo || '-');
         this.setText('dt-sistema', ticket.sistema || '-');
@@ -164,6 +174,7 @@ export class TicketDetailController {
         this.setText('dt-total-horas', ticket.horas || '0h 0m');
 
         this.renderSoluciones(ticket);
+        this.renderAdjuntos(ticket);
 
         const estaCerrado = ticket.status === 'Resuelto';
         const esCliente = this.userRole === 'cliente';
@@ -262,7 +273,7 @@ export class TicketDetailController {
         }).join('');
     }
 
-    abrirModalAsignacion() {
+    async abrirModalAsignacion() {
         if (this.userRole !== 'admin') {
             alert('⛔ Solo el administrador puede reasignar tickets.');
             return;
@@ -272,24 +283,32 @@ export class TicketDetailController {
 
         const modal = document.getElementById('assign-modal');
         const select = document.getElementById('select-consultor');
-        
-        if (select) {
-            const userModel = new UserModel();
-            const consultoresActivos = userModel.getAllUsers().filter(u => 
-                u.rol === 'Consultor' && u.estado === 'Activo'
-            );
 
-            select.innerHTML = '<option value="" disabled selected>Selecciona un consultor...</option>';
-            
-            consultoresActivos.forEach(c => {
+        if (select) {
+            select.innerHTML = '<option value="" disabled selected>Cargando consultores...</option>';
+
+            // Los consultores salen de la base de datos (empleados con rol Consultor y cuenta activa)
+            let consultores = [];
+            try {
+                consultores = await this.model.consultores();
+            } catch (error) {
+                alert('No se pudo cargar la lista de consultores: ' + error.message);
+                return;
+            }
+
+            select.innerHTML = consultores.length
+                ? '<option value="" disabled selected>Selecciona un consultor...</option>'
+                : '<option value="" disabled selected>No hay consultores activos</option>';
+
+            consultores.forEach(c => {
                 const option = document.createElement('option');
-                option.value = c.nombre;
+                option.value = c.id;               // se asigna por id, no por nombre
                 option.textContent = c.nombre;
                 select.appendChild(option);
             });
 
-            if (ticket.responsable && ticket.responsable !== 'Sin asignar') {
-                select.value = ticket.responsable;
+            if (ticket && ticket.idResponsable) {
+                select.value = String(ticket.idResponsable);
             }
         }
 
@@ -301,54 +320,26 @@ export class TicketDetailController {
         if (modal) modal.classList.remove('active');
     }
 
-    confirmarAsignacion() {
+    async confirmarAsignacion() {
         if (this.userRole !== 'admin') {
             alert('⛔ Solo el administrador puede reasignar tickets.');
             return;
         }
         const select = document.getElementById('select-consultor');
-        const consultor = select ? select.value : '';
-        
-        if (this.currentTicketId && consultor) {
-            const ticketAnterior = this.model.getTicketById(this.currentTicketId);
-            const responsableAnterior = ticketAnterior ? ticketAnterior.responsable : 'Sin asignar';
+        const idConsultor = select ? parseInt(select.value, 10) : 0;
+        if (!this.currentTicketId || !idConsultor) return;
 
-            this.model.asignarResponsable(this.currentTicketId, consultor);
-            this.cerrarModalAsignacion();
-            this.loadTicket(this.currentTicketId); 
-            this.notifyChange();
-
-            if (window.notify) {
-                window.notify({
-                    titulo: 'Ticket Asignado',
-                    mensaje: `Se te ha asignado el ticket ${this.currentTicketId}: "${ticketAnterior.title}"`,
-                    destinatario: consultor,
-                    tipo: 'ticket',
-                    targetView: 'view-tickets',
-                    targetId: this.currentTicketId
-                });
-
-                if (responsableAnterior && responsableAnterior !== 'Sin asignar' && responsableAnterior !== consultor) {
-                    window.notify({
-                        titulo: 'Ticket Reasignado',
-                        mensaje: `El ticket ${this.currentTicketId} ha sido reasignado a ${consultor}.`,
-                        destinatario: responsableAnterior,
-                        tipo: 'ticket',
-                    });
-                }
-
-                if (ticketAnterior && ticketAnterior.solicitante) {
-                    window.notify({
-                        titulo: 'Ticket en Atención',
-                        mensaje: `Tu ticket ${this.currentTicketId} ha sido asignado a un consultor.`,
-                        destinatario: ticketAnterior.solicitante,
-                        tipo: 'ticket',
-                        targetView: 'view-tickets',
-                        targetId: this.currentTicketId
-                    });
-                }
-            }
+        try {
+            await this.model.asignarResponsable(this.currentTicketId, idConsultor);
+        } catch (error) {
+            alert('No se pudo asignar el ticket: ' + error.message);
+            return;
         }
+
+        this.cerrarModalAsignacion();
+        this.loadTicket(this.currentTicketId);
+        this.notifyChange();
+        // Los avisos al consultor, al anterior y al cliente los crea el servidor (asignar.php)
     }
 
     abrirModalHoras() {
@@ -379,7 +370,7 @@ export class TicketDetailController {
         if (modal) modal.classList.remove('active');
     }
 
-    confirmarHoras() {
+    async confirmarHoras() {
         if (!this.puedeRegistrarHoras()) {
             alert('⛔ Solo consultores y administradores pueden registrar horas.');
             return;
@@ -392,18 +383,18 @@ export class TicketDetailController {
             alert('Por favor, ingresa al menos 1 hora o 1 minuto.');
             return;
         }
+        if (!this.currentTicketId) return;
 
-        if (this.currentTicketId) {
-            const autor = this.currentUser;
-            this.model.registrarHoras(this.currentTicketId, h, m, nota, autor);
-            this.cerrarModalHoras();
-            
-            this.loadTicket(this.currentTicketId);
-            
-            setTimeout(() => {
-                this.notifyChange();
-            }, 100);
+        try {
+            await this.model.registrarHoras(this.currentTicketId, h, m, nota);
+        } catch (error) {
+            alert('No se pudieron registrar las horas: ' + error.message);
+            return;
         }
+
+        this.cerrarModalHoras();
+        this.loadTicket(this.currentTicketId);
+        this.notifyChange();
     }
 
     renderSoluciones(ticket) {
@@ -459,47 +450,50 @@ export class TicketDetailController {
         }
     }
 
-    enviarComentario() {
+    async enviarComentario() {
         if (!this.currentTicketId) return;
         const input = document.getElementById('dt-comment-input');
         const text = input ? input.value.trim() : '';
         if (!text) return;
         const ticket = this.model.getTicketById(this.currentTicketId);
         if (ticket && ticket.status === 'Resuelto') { alert('El ticket está cerrado.'); return; }
-        this.model.addComment(this.currentTicketId, text, this.currentUser);
+
+        try {
+            await this.model.addComment(this.currentTicketId, text);
+        } catch (error) {
+            alert('No se pudo enviar el comentario: ' + error.message);
+            return;
+        }
+
         input.value = '';
         this.renderHistorial();
         this.notifyChange();
     }
 
-    guardarSolucion() {
+    async guardarSolucion() {
         if (!this.currentTicketId) return;
         const inputSolucion = document.getElementById('dt-solucion-input');
         if (!inputSolucion) return;
         const text = inputSolucion.value.trim();
         if (!text) { alert('Escribe una solución.'); return; }
-        
-        const ticket = this.model.getTicketById(this.currentTicketId);
-        if (ticket && ticket.status === 'Resuelto') { alert('El ticket está cerrado.'); return; }
-        
-        this.model.guardarSolucion(this.currentTicketId, text, this.currentUser);
+
+        const ticket = { ...this.model.getTicketById(this.currentTicketId) };   // copia para los avisos
+        if (ticket.status === 'Resuelto') { alert('El ticket está cerrado.'); return; }
+
+        try {
+            await this.model.guardarSolucion(this.currentTicketId, text);
+        } catch (error) {
+            alert('No se pudo guardar la solución: ' + error.message);
+            return;
+        }
+
         inputSolucion.value = '';
         this.loadTicket(this.currentTicketId);
         this.notifyChange();
-
-        if (window.notify && ticket && ticket.solicitante && ticket.solicitante !== this.currentUser) {
-            window.notify({
-                titulo: 'Solución Documentada',
-                mensaje: `Tu ticket ${ticket.id} tiene una nueva actualización: "${text.substring(0, 50)}..."`,
-                destinatario: ticket.solicitante,
-                tipo: 'ticket',
-                targetView: 'view-tickets',
-                targetId: ticket.id
-            });
-        }
+        // El aviso al cliente lo crea el servidor (solucion.php)
     }
 
-    escalarTicket() {
+    async escalarTicket() {
         if (this.userRole !== 'admin') {
             alert('⛔ Solo el administrador puede escalar tickets.');
             return;
@@ -507,57 +501,93 @@ export class TicketDetailController {
         if (!this.currentTicketId) return;
         if (!confirm('¿Escalar este ticket? Las horas del consultor actual se conservarán por separado.')) return;
 
-        const ticket = this.model.getTicketById(this.currentTicketId);
-        const responsableAnterior = ticket ? (ticket.responsable || 'Sin asignar') : 'Sin asignar';
-
-        if (!this.model.historial[this.currentTicketId]) {
-            this.model.historial[this.currentTicketId] = [];
+        try {
+            await this.model.escalar(this.currentTicketId);
+        } catch (error) {
+            alert('No se pudo escalar el ticket: ' + error.message);
+            return;
         }
-        this.model.historial[this.currentTicketId].push({
-            autor: this.currentUser,
-            accion: `Ticket escalado (responsable anterior: ${responsableAnterior}). Horas conservadas.`,
-            fecha: 'Hoy, ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-            tipo: 'sistema'
-        });
-        this.model.guardarEnSessionStorage();
+
         this.renderHistorial();
         this.notifyChange();
     }
 
-    cerrarTicket() {
+    async cerrarTicket() {
         if (this.userRole !== 'admin') {
             alert('⛔ Solo el administrador puede cerrar tickets.');
             return;
         }
         if (!this.currentTicketId) return;
-        const ticket = this.model.getTicketById(this.currentTicketId);
-        if (ticket && ticket.status === 'Resuelto') return;
+        const ticket = { ...this.model.getTicketById(this.currentTicketId) };   // copia para los avisos
+        if (ticket.status === 'Resuelto') return;
         if (!confirm('¿Cerrar este ticket? Todo pasará a solo lectura.')) return;
-        
-        this.model.updateStatus(this.currentTicketId, 'Resuelto');
-        this.loadTicket(this.currentTicketId); 
+
+        try {
+            await this.model.updateStatus(this.currentTicketId, 'Resuelto');
+        } catch (error) {
+            alert('No se pudo cerrar el ticket: ' + error.message);
+            return;
+        }
+
+        this.loadTicket(this.currentTicketId);
         this.notifyChange();
+        // Los avisos al cliente y al consultor los crea el servidor (cerrar.php)
+    }
 
-        if (window.notify && ticket && ticket.solicitante) {
-            window.notify({
-                titulo: 'Ticket Resuelto',
-                mensaje: `Tu ticket ${this.currentTicketId}: "${ticket.title}" ha sido cerrado exitosamente.`,
-                destinatario: ticket.solicitante,
-                tipo: 'ticket',
-                targetView: 'view-tickets',
-                targetId: this.currentTicketId
-            });
+    /* ---------- Archivos adjuntos ---------- */
+
+    renderAdjuntos(ticket) {
+        const lista = document.getElementById('dt-adjuntos-list');
+        if (lista) {
+            const archivos = ticket.archivos || [];
+            if (archivos.length === 0) {
+                lista.innerHTML = '<li style="color:#9CA3AF;font-size:.85rem;">Este ticket no tiene archivos adjuntos.</li>';
+            } else {
+                lista.innerHTML = archivos.map(a => `
+                    <li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #F3F4F6;">
+                        <div style="min-width:0;">
+                            <strong style="font-size:.88rem;color:#374151;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${this.escapeHTML(a.name)}">${this.escapeHTML(a.name)}</strong>
+                            <span style="font-size:.75rem;color:#9CA3AF;">${this.escapeHTML(a.autor)} · ${this.escapeHTML(a.fecha)}</span>
+                        </div>
+                        <div style="display:flex;gap:6px;flex-shrink:0;">
+                            <a class="btn-secondary" href="${this.escapeHTML(a.urlVer)}" target="_blank" rel="noopener" style="text-decoration:none;font-size:.78rem;padding:5px 10px;">Ver</a>
+                            <a class="btn-secondary" href="${this.escapeHTML(a.url)}" style="text-decoration:none;font-size:.78rem;padding:5px 10px;">Descargar</a>
+                        </div>
+                    </li>`).join('');
+            }
         }
 
-        if (window.notify && ticket && ticket.responsable && ticket.responsable !== 'Sin asignar') {
-            window.notify({
-                titulo: 'Ticket Cerrado',
-                mensaje: `El ticket ${this.currentTicketId} que atendías ha sido cerrado.`,
-                destinatario: ticket.responsable,
-                tipo: 'ticket',
-                targetView: 'view-tickets',
-                targetId: this.currentTicketId
-            });
+        const caja = document.getElementById('dt-adjuntar-box');
+        if (caja) caja.style.display = ticket.status === 'Resuelto' ? 'none' : 'flex';
+    }
+
+    async adjuntarArchivos() {
+        if (!this.currentTicketId) return;
+        const input = document.getElementById('dt-adjuntos-input');
+        const btn = document.getElementById('btn-dt-adjuntar');
+        if (!input || input.files.length === 0) {
+            alert('Selecciona al menos un archivo.');
+            return;
         }
+        const grande = Array.from(input.files).find(f => f.size > 10 * 1024 * 1024);
+        if (grande) {
+            alert(`El archivo "${grande.name}" pesa más de 10 MB.`);
+            return;
+        }
+
+        if (btn) btn.disabled = true;
+        try {
+            await this.model.adjuntar(this.currentTicketId, input.files);
+        } catch (error) {
+            alert('No se pudieron adjuntar los archivos: ' + error.message);
+            return;
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+
+        input.value = '';
+        this.loadTicket(this.currentTicketId);
+        this.notifyChange();
+        document.dispatchEvent(new CustomEvent('documentAdded'));
     }
 }

@@ -1,18 +1,10 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
+// Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
+require_once __DIR__ . '/../_auth.php';
 
-// TEMPORAL: mientras no exista el inicio de sesión, el responsable es el administrador (ID 1).
-const USUARIO_TEMPORAL = 1;
 const MAX_REGISTROS_IMPORTACION = 5000;
-
-function responder(int $codigo, array $payload): never
-{
-    http_response_code($codigo);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-    exit;
-}
 
 /* ---------- Utilidades de validación ---------- */
 function fechaValida(string $valor): bool
@@ -82,9 +74,11 @@ function existeTrainee(mysqli $c, int $id): bool
 function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 {
     try {
+        $u = usuarioActual();
+        $idUsuario = $u !== null ? (int)$u['id'] : null;   // quién hizo el cambio
         $st = $c->prepare("INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES ('registro_horas_trainee', ?, ?, ?, NULL)");
-        $st->bind_param('iss', $id, $accion, $descripcion);
+                           VALUES ('registro_horas_trainee', ?, ?, ?, ?)");
+        $st->bind_param('issi', $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
@@ -92,6 +86,7 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 }
 
 try {
+    $sesion = requerirModulo(MOD_RH);   // solo quien tenga el módulo RH (lo decide la base de datos)
     require_once __DIR__ . '/../conexion.php';   // define $conexion
 
     $metodo = $_SERVER['REQUEST_METHOD'];
@@ -168,7 +163,7 @@ try {
             if (!existeTrainee($conexion, $d['trainee_id'])) {
                 throw new InvalidArgumentException('El Trainee seleccionado no existe.');
             }
-            $usuario = USUARIO_TEMPORAL;
+            $usuario = (int)$sesion['id'];
             $st = $conexion->prepare(
                 "INSERT INTO registro_horas_trainee
                     (id_trainee, fecha_horas, hora_entrada, hora_salida, origen, observaciones, id_usuario_registro)
@@ -238,7 +233,7 @@ try {
 
             $validos = array_column($conexion->query('SELECT id_trainee FROM trainees')->fetch_all(MYSQLI_ASSOC), 'id_trainee');
             $validos = array_map('intval', $validos);
-            $usuario = USUARIO_TEMPORAL;
+            $usuario = (int)$sesion['id'];
 
             $conexion->begin_transaction();
             try {

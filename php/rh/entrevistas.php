@@ -1,20 +1,10 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-
-// TEMPORAL: mientras no exista el inicio de sesión, el responsable es el administrador (ID 1).
-// Cuando haya login, aquí se pondrá el ID del usuario con sesión iniciada.
-const USUARIO_TEMPORAL = 1;
+// Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
+require_once __DIR__ . '/../_auth.php';
 
 const ESTATUS_VALIDOS = ['Programada', 'Realizada', 'Cancelada', 'No asistio'];
-
-function responder(int $codigo, array $payload): never
-{
-    http_response_code($codigo);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-    exit;
-}
 
 /* ---------- Validación y limpieza de los datos del formulario ---------- */
 function limpiarDatos(array $in): array
@@ -68,9 +58,11 @@ function existeEntrevista(mysqli $c, int $id): bool
 function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 {
     try {
+        $u = usuarioActual();
+        $idUsuario = $u !== null ? (int)$u['id'] : null;   // quién hizo el cambio
         $st = $c->prepare("INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES ('agenda_entrevistas', ?, ?, ?, NULL)");
-        $st->bind_param('iss', $id, $accion, $descripcion);
+                           VALUES ('agenda_entrevistas', ?, ?, ?, ?)");
+        $st->bind_param('issi', $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
@@ -78,6 +70,7 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 }
 
 try {
+    $sesion = requerirModulo(MOD_RH);   // solo quien tenga el módulo RH (lo decide la base de datos)
     require_once __DIR__ . '/../conexion.php';   // define $conexion
 
     $metodo = $_SERVER['REQUEST_METHOD'];
@@ -152,7 +145,7 @@ try {
             $d = limpiarDatos($in);
             $idTrainee = $tipo === 'Trainee' ? $candidatoId : null;
             $idPjcf    = $tipo === 'JCF' ? $candidatoId : null;
-            $usuario   = USUARIO_TEMPORAL;
+            $usuario   = (int)$sesion['id'];
 
             $st = $conexion->prepare(
                 'INSERT INTO agenda_entrevistas

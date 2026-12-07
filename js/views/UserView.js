@@ -1,6 +1,12 @@
+// Los nombres y correos vienen de la base de datos: se escapan antes de pintarlos
+const escapar = (texto) => String(texto ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 export class UserView {
     constructor() {
         this.tableBody = document.getElementById('users-tbody');
+        // Roles que llevan perfil, módulos y países (los que atienden tickets). El controlador lo llena desde la base.
+        this.rolesConPerfil = new Set(['Consultor']);
     }
 
     renderUsers(users) {
@@ -21,11 +27,11 @@ export class UserView {
 
             tr.innerHTML = `
                 <td>
-                    <div style="font-weight: 600; color: var(--text-dark);">${user.nombre}</div>
-                    <div style="font-size: 0.75rem; color: var(--text-light);">${user.correo}</div>
+                    <div style="font-weight: 600; color: var(--text-dark);">${escapar(user.nombre)}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-light);">${escapar(user.correo)}</div>
                 </td>
-                <td><span class="badge ${rolClass}" style="padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; color: white;">${user.rol}</span></td>
-                <td>${user.rol === 'Consultor' ? user.perfil : '-'}</td>
+                <td><span class="badge ${rolClass}" style="padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; color: white;">${escapar(user.rol)}</span></td>
+                <td>${user.perfil ? escapar(user.perfil) : '-'}</td>
                 <td><span class="${estadoClass}">${user.estado}</span></td>
                 <td>
                     <div class="action-buttons-group">
@@ -45,7 +51,7 @@ export class UserView {
         if (consultantFields) consultantFields.style.display = 'none';
         if (solicitanteFields) solicitanteFields.style.display = 'none';
 
-        if (rol === 'Consultor' && consultantFields) {
+        if (this.rolesConPerfil.has(rol) && consultantFields) {
             consultantFields.style.display = 'block';
         } else if (rol === 'Solicitante' && solicitanteFields) {
             solicitanteFields.style.display = 'block';
@@ -54,32 +60,29 @@ export class UserView {
 
     fillUserForm(user) {
         document.getElementById('user-id').value = user.id;
-        document.getElementById('user-name').value = user.nombre;
+        document.getElementById('user-name').value = user.nombrePila || user.nombre;
+        document.getElementById('user-apellido-paterno').value = user.apellidoPaterno || '';
+        document.getElementById('user-apellido-materno').value = user.apellidoMaterno || '';
         document.getElementById('user-email').value = user.correo;
         document.getElementById('user-rol').value = user.rol;
         document.getElementById('user-estado').value = user.estado;
-        
-        document.getElementById('user-birthdate').value = user.fechaNacimiento || '';
 
         this.toggleRoleFields(user.rol);
 
-        // ✅ Llenar campos de Consultor con checkboxes
-        if (user.rol === 'Consultor') {
+        // Campos de quien atiende tickets (perfil, módulos y países)
+        if (this.rolesConPerfil.has(user.rol)) {
             document.getElementById('user-perfil').value = user.perfil || 'Técnico';
-            
-            // Marcar checkboxes de módulos
+
             const modulosCheckboxes = document.querySelectorAll('#dropdown-modulos .items input[type="checkbox"]');
             modulosCheckboxes.forEach(cb => {
                 cb.checked = (user.modulos || []).includes(cb.value);
             });
-            
-            // Marcar checkboxes de países
+
             const paisesCheckboxes = document.querySelectorAll('#dropdown-paises .items input[type="checkbox"]');
             paisesCheckboxes.forEach(cb => {
                 cb.checked = (user.paises || []).includes(cb.value);
             });
 
-            // Actualizar el texto del anchor
             const anchorModulos = document.querySelector('#dropdown-modulos .anchor');
             if (anchorModulos) {
                 anchorModulos.textContent = (user.modulos && user.modulos.length > 0) ? user.modulos.join(', ') : 'Seleccionar módulos...';
@@ -90,17 +93,16 @@ export class UserView {
             }
         }
 
-        // Llenar campos de Solicitante
+        // Campos del solicitante
         if (user.rol === 'Solicitante') {
             document.getElementById('user-empresa').value = user.empresa || '';
-            document.getElementById('user-pais-solicitante').value = user.paisSolicitante || 'México';
+            document.getElementById('user-pais-solicitante').value = user.paisSolicitante || '';
         }
 
         // Al editar, las contraseñas no son obligatorias para cambiar
         document.getElementById('user-password').value = '';
         document.getElementById('user-password').removeAttribute('required');
         document.getElementById('user-password').placeholder = 'Dejar en blanco para no cambiar';
-        
         document.getElementById('user-password-confirm').value = '';
         document.getElementById('user-password-confirm').removeAttribute('required');
         document.getElementById('user-password-confirm').placeholder = 'Dejar en blanco para no cambiar';
@@ -110,24 +112,19 @@ export class UserView {
         document.getElementById('user-form').reset();
         document.getElementById('user-id').value = '';
         this.toggleRoleFields('');
-        
-        // ✅ Reiniciar los desplegables de checkboxes
+
+        // Reiniciar los desplegables de checkboxes
         document.querySelectorAll('.dropdown-check-list .items input[type="checkbox"]').forEach(cb => {
             cb.checked = false;
         });
-
-        const birthdateInput = document.getElementById('user-birthdate');
-        if (birthdateInput) birthdateInput.value = '';
-
         const anchorModulos = document.querySelector('#dropdown-modulos .anchor');
         if (anchorModulos) anchorModulos.textContent = 'Seleccionar módulos...';
         const anchorPaises = document.querySelector('#dropdown-paises .anchor');
         if (anchorPaises) anchorPaises.textContent = 'Seleccionar países...';
-        
+
         // Al crear, las contraseñas son obligatorias
         document.getElementById('user-password').setAttribute('required', 'required');
         document.getElementById('user-password').placeholder = '';
-        
         document.getElementById('user-password-confirm').setAttribute('required', 'required');
         document.getElementById('user-password-confirm').placeholder = '';
     }

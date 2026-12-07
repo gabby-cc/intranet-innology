@@ -1,46 +1,39 @@
+import { pedir, fechaSQL } from '../servidor.js';
+
+/**
+ * Notificaciones: viven en la base de datos (php/notificaciones/). Las crea el SERVIDOR cuando pasa algo
+ * (ticket creado/asignado/cerrado, comentario, reunión, documento...), así le llegan a la persona correcta
+ * aunque esté en otra computadora. Aquí solo se leen y se marcan como leídas.
+ */
 export class NotificationModel {
     constructor() {
-        const guardadas = localStorage.getItem('innology_notificaciones');
-        this.notifications = guardadas ? JSON.parse(guardadas) : [];
+        this.notifications = [];
     }
 
-    guardar() {
-        localStorage.setItem('innology_notificaciones', JSON.stringify(this.notifications));
+    async cargar() {
+        const data = await pedir('php/notificaciones/listar.php');
+        this.notifications = (data.notificaciones || []).map(n => ({ ...n, fecha: textoFecha(n.fecha) }));
+        return this.notifications;
     }
 
-    create(data) {
-        const newNotif = {
-            id: Date.now() + Math.random().toString(36).substring(2, 9),
-            titulo: data.titulo,
-            mensaje: data.mensaje,
-            destinatario: data.destinatario,
-            tipo: data.tipo || 'sistema',
-            targetView: data.targetView || '',
-            targetId: data.targetId || '',
-            fecha: new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ', ' + 
-                   new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
-        };
-
-        this.notifications.push(newNotif);
-        this.guardar();
-        document.dispatchEvent(new CustomEvent('notificacionCreada', { detail: newNotif }));
-        return newNotif;
+    getAll() {
+        return this.notifications;
     }
 
-    // ✅ CORREGIDO: El admin recibe las notificaciones dirigidas a "Administrador"
-    getByUser(nombreUsuario, rolUsuario) {
-        return this.notifications.filter(n => {
-            // Si es administrador y la notificación es para "Administrador"
-            if (rolUsuario === 'Administrador' && n.destinatario === 'Administrador') return true;
-            // Si es para el nombre exacto del usuario
-            if (n.destinatario && n.destinatario.trim().toLowerCase() === nombreUsuario.trim().toLowerCase()) return true;
-            return false;
-        });
+    async marcarLeida(id) {
+        this.notifications = this.notifications.filter(n => String(n.id) !== String(id));
+        await pedir('php/notificaciones/marcar.php', { method: 'POST', body: { id: Number(id) } });
     }
 
-    deleteById(id) {
-        this.notifications = this.notifications.filter(n => n.id !== id);
-        this.guardar();
-        document.dispatchEvent(new CustomEvent('notificacionBorrada'));
+    async marcarTodas() {
+        this.notifications = [];
+        await pedir('php/notificaciones/marcar.php', { method: 'POST', body: { todas: true } });
     }
+}
+
+function textoFecha(sql) {
+    const f = fechaSQL(sql);
+    if (isNaN(f.getTime())) return String(sql || '');
+    return f.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ', ' +
+           f.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 }

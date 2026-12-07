@@ -1,85 +1,62 @@
 import { TicketModel } from './TicketModel.js';
+import { pedir } from '../servidor.js';
 
+/**
+ * Reportes mensuales. Los datos salen de los tickets de la base (TicketModel, que ya filtra el servidor);
+ * el historial de reportes generados se guarda en la base (php/reportes/historial.php).
+ */
 export class ReportModel {
     constructor() {
         this.ticketModel = new TicketModel();
-        this.storageKey = 'innology_reportes_generados';
+        this.historial = [];
     }
 
     obtenerDatosReporte(filtros = {}) {
-        let ticketsActuales = this.ticketModel.getAllTickets();
-        
+        let tickets = this.ticketModel.getAllTickets();
+
         // 1. Filtrar por empresa
-        if (filtros.empresa && filtros.empresa !== '') {
-            ticketsActuales = ticketsActuales.filter(t => 
-                t.empresa && t.empresa.toLowerCase() === filtros.empresa.toLowerCase()
-            );
+        if (filtros.empresa) {
+            const empresa = filtros.empresa.toLowerCase();
+            tickets = tickets.filter(t => t.empresa && t.empresa.toLowerCase() === empresa);
         }
 
-        // 2. Filtrar por fechas
+        // 2. Filtrar por fecha de creación (AAAA-MM-DD, se compara como texto)
         if (filtros.fechaInicio && filtros.fechaFin) {
-            const start = new Date(filtros.fechaInicio + 'T00:00:00');
-            const end = new Date(filtros.fechaFin + 'T23:59:59');
-
-            ticketsActuales = ticketsActuales.filter(t => {
-                const fechaStr = t.fechaExacta || t.date; 
-                if (!fechaStr) return false;
-
-                if (fechaStr.toLowerCase().includes('hoy')) {
-                    const hoy = new Date();
-                    return hoy >= start && hoy <= end;
-                }
-
-                const fechaTicket = new Date(fechaStr);
-                
-                if (!isNaN(fechaTicket.getTime())) {
-                    return fechaTicket >= start && fechaTicket <= end;
-                }
-                return false;
-            });
+            tickets = tickets.filter(t => t.fechaExacta && t.fechaExacta >= filtros.fechaInicio && t.fechaExacta <= filtros.fechaFin);
         }
 
-        return ticketsActuales.map(ticket => {
-            const eventos = this.ticketModel.getHistoryByTicketId(ticket.id) || [];
-            const ultimoEvento = eventos.length > 0 ? eventos[eventos.length - 1].fecha : 'N/A';
-
-            // Convertir "2h 30m" a decimal si es necesario
-            let horasDecimal = 0;
-            if (ticket.horas && typeof ticket.horas === 'string') {
-                const matchHoras = ticket.horas.match(/(\d+)h/);
-                const matchMinutos = ticket.horas.match(/(\d+)m/);
-                if (matchHoras) horasDecimal += parseInt(matchHoras[1]);
-                if (matchMinutos) horasDecimal += (parseInt(matchMinutos[1]) / 60);
-            } else if (typeof ticket.horas === 'number') {
-                horasDecimal = ticket.horas;
-            }
-
+        return tickets.map(ticket => {
+            const minutos = (ticket.horasNum ? ticket.horasNum.h * 60 + ticket.horasNum.m : 0);
             return {
-                fechaInicio: ticket.fechaExacta || ticket.date || 'N/A',
-                fechaFin: ultimoEvento,
+                fechaInicio: ticket.fechaExacta || 'N/A',
+                fechaFin: ticket.fechaCierre || 'N/A',
                 ticket: ticket.id,
                 usuario: ticket.solicitante,
                 medio: ticket.medioRecepcion || 'Portal',
                 clasificacion: ticket.title,
                 prioridad: ticket.priority,
                 estatus: ticket.status,
-                horas: horasDecimal, // ✅ Enviamos el número decimal
+                horas: Math.round((minutos / 60) * 100) / 100,   // horas en decimal
                 consultor: ticket.responsable || 'Sin asignar',
                 tipo: ticket.tipoTicket,
-                pais: ticket.pais,
+                pais: ticket.pais || '',
                 empresa: ticket.empresa || 'Sin Empresa'
             };
         });
     }
 
-    guardarReporte(reporte) {
-        const reportes = this.obtenerHistorialReportes();
-        reportes.push(reporte);
-        localStorage.setItem(this.storageKey, JSON.stringify(reportes));
+    async cargarHistorial() {
+        const data = await pedir('php/reportes/historial.php');
+        this.historial = data.reportes || [];
+        return this.historial;
     }
 
     obtenerHistorialReportes() {
-        const guardados = localStorage.getItem(this.storageKey);
-        return guardados ? JSON.parse(guardados) : [];
+        return this.historial;
+    }
+
+    async guardarReporte(reporte) {
+        await pedir('php/reportes/historial.php', { method: 'POST', body: reporte });
+        return this.cargarHistorial();
     }
 }

@@ -3,7 +3,9 @@ export class DashboardView {
         const nameEl = document.querySelector('.hero-text h1');
         const dateEl = document.querySelector('.hero-text p');
         const tagEl = document.querySelector('.hero-text .tag');
-        if(nameEl) nameEl.textContent = `Buenas tardes, ${user.name}`;
+        const hora = new Date().getHours();
+        const saludo = hora < 12 ? 'Buenos días' : (hora < 20 ? 'Buenas tardes' : 'Buenas noches');
+        if(nameEl) nameEl.textContent = `${saludo}, ${user.name}`;
         if(dateEl) dateEl.textContent = user.date;
         if(tagEl) tagEl.textContent = user.role;
     }

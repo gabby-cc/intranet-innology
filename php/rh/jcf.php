@@ -1,14 +1,8 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-
-function responder(int $codigo, array $payload): never
-{
-    http_response_code($codigo);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-    exit;
-}
+// Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
+require_once __DIR__ . '/../_auth.php';
 
 /* ---------- Validación y limpieza de los datos del formulario ---------- */
 function limpiarDatos(array $in): array
@@ -64,9 +58,11 @@ function existe(mysqli $c, int $id): bool
 function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 {
     try {
+        $u = usuarioActual();
+        $idUsuario = $u !== null ? (int)$u['id'] : null;   // quién hizo el cambio
         $st = $c->prepare("INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES ('pjcf', ?, ?, ?, NULL)");
-        $st->bind_param('iss', $id, $accion, $descripcion);
+                           VALUES ('pjcf', ?, ?, ?, ?)");
+        $st->bind_param('issi', $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
@@ -74,6 +70,7 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
 }
 
 try {
+    $sesion = requerirModulo(MOD_RH);   // solo quien tenga el módulo RH (lo decide la base de datos)
     require_once __DIR__ . '/../conexion.php';   // define $conexion
 
     $metodo = $_SERVER['REQUEST_METHOD'];

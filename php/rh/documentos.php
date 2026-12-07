@@ -1,12 +1,9 @@
 <?php
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-
+// Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
+require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/_storage.php';
-
-// TEMPORAL: mientras no exista el inicio de sesión, el responsable es el administrador (ID 1).
-const USUARIO_TEMPORAL = 1;
 
 const TIPOS_PLANTILLA = ['Presentacion', 'Aceptacion', 'Liberacion', 'Otro'];
 const EXT_PLANTILLA = ['pdf', 'docx', 'txt', 'xlsx', 'pptx'];
@@ -14,19 +11,14 @@ const EXT_CV = ['pdf', 'doc', 'docx'];
 const MAX_PLANTILLA = 10 * 1024 * 1024;   // 10 MB
 const MAX_CV = 5 * 1024 * 1024;           // 5 MB
 
-function responder(int $codigo, array $payload): never
-{
-    http_response_code($codigo);
-    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
 function bitacora(mysqli $c, string $tabla, string $accion, int $id, string $descripcion): void
 {
     try {
+        $u = usuarioActual();
+        $idUsuario = $u !== null ? (int)$u['id'] : null;   // quién hizo el cambio
         $st = $c->prepare('INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES (?, ?, ?, ?, NULL)');
-        $st->bind_param('siss', $tabla, $id, $accion, $descripcion);
+                           VALUES (?, ?, ?, ?, ?)');
+        $st->bind_param('sissi', $tabla, $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
@@ -58,6 +50,7 @@ function hayArchivoNuevo(): bool
 }
 
 try {
+    $sesion = requerirModulo(MOD_RH);   // solo quien tenga el módulo RH (lo decide la base de datos)
     require_once __DIR__ . '/../conexion.php';   // define $conexion
 
     $metodo = $_SERVER['REQUEST_METHOD'];
@@ -118,7 +111,7 @@ try {
         case 'subir_plantilla':
             $d = datosPlantilla($in);
             $arch = guardarArchivo($_FILES['archivo'] ?? null, EXT_PLANTILLA, MAX_PLANTILLA, 'plantillas');
-            $usuario = USUARIO_TEMPORAL;
+            $usuario = (int)$sesion['id'];
             try {
                 $st = $conexion->prepare(
                     'INSERT INTO plantillas_documento
@@ -149,7 +142,7 @@ try {
 
             if (hayArchivoNuevo()) {
                 $arch = guardarArchivo($_FILES['archivo'], EXT_PLANTILLA, MAX_PLANTILLA, 'plantillas');
-                $usuario = USUARIO_TEMPORAL;
+                $usuario = (int)$sesion['id'];
                 try {
                     $st = $conexion->prepare(
                         'UPDATE plantillas_documento
@@ -221,7 +214,7 @@ try {
             $arch = guardarArchivo($_FILES['archivo'] ?? null, EXT_CV, MAX_CV, 'cv');
             $idTrainee = $tipo === 'Trainee' ? $candidatoId : null;
             $idPjcf = $tipo === 'JCF' ? $candidatoId : null;
-            $usuario = USUARIO_TEMPORAL;
+            $usuario = (int)$sesion['id'];
             try {
                 $st = $conexion->prepare(
                                         'INSERT INTO documentos_cv (id_trainee, id_pjcf, nombre_documento, descripcion, nombre_archivo, ruta_archivo, id_usuario_carga)

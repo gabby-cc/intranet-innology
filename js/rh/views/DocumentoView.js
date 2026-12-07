@@ -34,7 +34,7 @@ function ocultar(modal) {
 
 export class DocumentoView {
     constructor() {
-        this.tbody = $('docs-tbody');
+        this.tbody = $('rh-docs-tbody');   // id propio de RH: docs-tbody ya lo usa el módulo Documentos de soporte
         // ✅ CAMBIO: IDs actualizados para evitar choque
         this.modal = $('rh-doc-modal');
         this.titulo = $('rh-doc-modal-title');

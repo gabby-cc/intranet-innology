@@ -1,3 +1,5 @@
+import { esc } from '../servidor.js';
+
 export class GlobalSearchController {
     // ✅ CAMBIO: ahora recibe rol y nombre del usuario para filtrar los documentos.
     // Por defecto asume 'cliente' (el más restrictivo) por si alguien olvida pasarlos.
@@ -53,8 +55,8 @@ export class GlobalSearchController {
                 item.innerHTML = `
                     <div class="search-result-icon ticket-icon">TK</div>
                     <div class="search-result-info">
-                        <strong>${ticket.id} ${ticket.title}</strong>
-                        <span>${ticket.status}, ${ticket.empresa}</span>
+                        <strong>${esc(ticket.id)} ${esc(ticket.title)}</strong>
+                        <span>${esc(ticket.status)}, ${esc(ticket.empresa)}</span>
                     </div>
                 `;
                 item.addEventListener('click', () => {
@@ -85,10 +87,10 @@ export class GlobalSearchController {
                 const item = document.createElement('div');
                 item.className = 'search-result-item';
                 item.innerHTML = `
-                    <div class="search-result-icon doc-icon">${doc.type === 'excel' ? 'XL' : 'PDF'}</div>
+                    <div class="search-result-icon doc-icon">${doc.type === 'excel' ? 'XL' : doc.type === 'word' ? 'DOC' : doc.type === 'pdf' ? 'PDF' : 'FILE'}</div>
                     <div class="search-result-info">
-                        <strong>${doc.name}</strong>
-                        <span>${doc.folder}, ${doc.author}</span>
+                        <strong>${esc(doc.name)}</strong>
+                        <span>${esc(doc.folder)}, ${esc(doc.author)}</span>
                     </div>
                 `;
                 item.addEventListener('click', () => {

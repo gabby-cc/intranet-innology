@@ -175,13 +175,19 @@ export class HorasView {
 
     /* ---------- Tarjetas y tabla ---------- */
     renderTarjetas({ totalMin, registros, incompletos, retardos }, ultima) {
-        $('horas-total-periodo').textContent = fmtDur(totalMin);
-        $('horas-total-registros').textContent = registros;
-        $('horas-incompletos').textContent = incompletos;
-        $('horas-retardos').textContent = retardos;
-        $('horas-ultima-importacion').textContent = ultima?.fecha
+        // Si una tarjeta no está en el HTML (por ejemplo "Última importación"), se omite
+        // en lugar de romper la carga de toda la tabla.
+        const poner = (id, valor) => {
+            const elemento = $(id);
+            if (elemento) elemento.textContent = valor;
+        };
+        poner('horas-total-periodo', fmtDur(totalMin));
+        poner('horas-total-registros', registros);
+        poner('horas-incompletos', incompletos);
+        poner('horas-retardos', retardos);
+        poner('horas-ultima-importacion', ultima?.fecha
             ? `${formatearFecha(ultima.fecha)} (datos hasta el ${formatearFecha(ultima.hasta)})`
-            : 'Sin importar';
+            : 'Sin importar');
     }
 
     renderTabla(registros) {

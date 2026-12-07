@@ -1,206 +1,185 @@
-export class TicketModel {
-    constructor() {
-        this.recargarTicketsDesdeStorage();
-    }
+import { api } from '../tickets/api.js';
+import { pedir } from '../servidor.js';
 
-    // ✅ NUEVO: Método para forzar la recarga desde el sessionStorage
-    recargarTicketsDesdeStorage() {
-        const ticketsGuardados = sessionStorage.getItem('innology_tickets');
-        if (ticketsGuardados) {
-            this.tickets = JSON.parse(ticketsGuardados);
-            this.historial = JSON.parse(sessionStorage.getItem('innology_historial')) || {};
-            
-            let huboCambios = false;
-            this.tickets.forEach(t => {
-                if (!t.fechaExacta) {
-                    let fechaRescatada = new Date();
-                    if (t.date && !t.date.toLowerCase().includes('hoy')) {
-                        const parseada = new Date(t.date);
-                        if (!isNaN(parseada.getTime())) fechaRescatada = parseada;
-                    }
-                    t.fechaExacta = `${fechaRescatada.getFullYear()}-${String(fechaRescatada.getMonth() + 1).padStart(2, '0')}-${String(fechaRescatada.getDate()).padStart(2, '0')}`;
-                    huboCambios = true;
-                }
-            });
-            if (huboCambios) this.guardarEnSessionStorage();
-        } else {
-            this.tickets = [
-                {
-                    id: "TK-2048", title: "No puedo conectarme al portal desde mi equipo", status: "Abierto", priority: "Alta", category: "Accesos", solicitante: "Laura Méndez", empresa: "Grupo Atlas", date: "Hoy, 10:42", fechaExacta: "2026-11-18", description: "Desde ayer el portal marca error.", archivos: [], tipoTicket: "Técnico", pais: "México", sistema: "Portal Web", ambiente: "Producción", contexto: "Error de autenticación", medioRecepcion: "Correo", enlaceExterno: "", fechaCompromiso: "2026-10-23", responsable: "Sin asignar"
-                }
-            ];
-            this.historial = { "TK-2048": [{ autor: "Laura Méndez", accion: "Ticket creado", fecha: "Ayer, 17:05", tipo: "sistema" }] };
-            this.guardarEnSessionStorage();
-        }
-    }
+/**
+ * Los tickets viven en la base de datos (php/tickets/*.php). Este modelo:
+ *
+ *  - guarda una copia en memoria COMPARTIDA por todas las instancias (varios controladores hacen
+ *    `new TicketModel()`, y todos ven los mismos datos);
+ *  - mantiene las lecturas síncronas de siempre (getAllTickets, getTicketById, getHistoryByTicketId...),
+ *    para que las pantallas existentes sigan funcionando igual;
+ *  - convierte cada acción de escritura en una petición al servidor (son async: hay que usar await).
+ *
+ * El filtro por rol y los permisos los aplica PHP; aquí no se decide quién ve qué.
+ */
 
-    guardarEnSessionStorage() {
-        sessionStorage.setItem('innology_tickets', JSON.stringify(this.tickets));
-        sessionStorage.setItem('innology_historial', JSON.stringify(this.historial));
-    }
+const estado = {
+    tickets: [],     // tickets con el formato que usa la interfaz
+    historial: {}    // folio → [{ autor, accion, fecha, tipo }] (se llena al abrir el detalle)
+};
 
-    // ✅ MODIFICADO: Ahora fuerza la recarga antes de devolver la lista
-    getAllTickets() { 
-        this.recargarTicketsDesdeStorage();
-        return this.tickets; 
-    }
-    
-    // ✅ CAMBIO IMPORTANTE: antes leía una COPIA nueva del sessionStorage, y por eso los cambios
-    // hechos al ticket (asignar, cambiar estado, registrar horas, guardar solución) se aplicaban a
-    // esa copia y NUNCA se guardaban. Ahora recarga y devuelve el ticket real de this.tickets,
-    // que es el que luego guardarEnSessionStorage() guarda.
-    getTicketById(id) { 
-        this.recargarTicketsDesdeStorage();
-        return this.tickets.find(t => t.id === id); 
-    }
-    
-    getHistoryByTicketId(id) { return this.historial[id] || []; }
+/* ---------------------------------------------------------------- fechas */
 
-    filterTickets(text = '', status = 'todos', priority = 'todas') {
-        this.recargarTicketsDesdeStorage();
-        const searchTerm = text.toLowerCase().trim();
-        return this.tickets.filter(ticket => {
-            const matchText = ticket.title.toLowerCase().includes(searchTerm) || ticket.id.toLowerCase().includes(searchTerm);
-            const matchStatus = !status || status === 'todos' || ticket.status === status;
-            const matchPriority = !priority || priority === 'todas' || ticket.priority === priority;
-            return matchText && matchStatus && matchPriority;
+function parsearFecha(sql) {
+    return new Date(String(sql).replace(' ', 'T'));
+}
+
+function esHoy(fecha) {
+    const hoy = new Date();
+    return fecha.getDate() === hoy.getDate() && fecha.getMonth() === hoy.getMonth() && fecha.getFullYear() === hoy.getFullYear();
+}
+
+/** "Hoy, 10:35" si es de hoy; si no, "22 oct 2026" (con hora si conHora = true). */
+function textoFecha(sql, conHora = false) {
+    if (!sql) return '-';
+    const fecha = parsearFecha(sql);
+    if (isNaN(fecha.getTime())) return String(sql);
+
+    const hora = fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    if (esHoy(fecha)) return `Hoy, ${hora}`;
+
+    const dia = fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+    return conHora ? `${dia}, ${hora}` : dia;
+}
+
+/** Plazo de atención: 1 día hábil después de crear el ticket (la base no guarda este dato). */
+function fechaCompromiso(sql) {
+    if (!sql) return '-';
+    const fecha = parsearFecha(sql);
+    if (isNaN(fecha.getTime())) return '-';
+    do {
+        fecha.setDate(fecha.getDate() + 1);
+    } while (fecha.getDay() === 0 || fecha.getDay() === 6);
+    return fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/* ------------------------------------------------- servidor → interfaz */
+
+function aTicketUI(t, previo = null) {
+    const registrosHoras = (t.actividades || []).map(a => ({
+        autor: a.autor,
+        horas: Math.floor((a.minutos || 0) / 60),
+        minutos: (a.minutos || 0) % 60,
+        nota: a.nota || '',
+        fecha: textoFecha(a.fechaRegistro),
+        fechaISO: a.fechaTrabajo
+    }));
+    const totalMin = registrosHoras.reduce((suma, r) => suma + r.horas * 60 + r.minutos, 0);
+    const horasNum = { h: Math.floor(totalMin / 60), m: totalMin % 60 };
+
+    return {
+        id: t.folio,                         // el folio (TK-0001) es el identificador que ve la interfaz
+        idTicket: t.idTicket,                // id numérico de la base: lo piden los endpoints
+        idResponsable: t.idResponsable ?? null,
+        title: t.titulo,
+        description: t.descripcion,
+        category: t.modulo || t.sistema || t.tipoTicket,
+        priority: t.prioridad,
+        status: t.estado,                    // ya viene con el nombre en pantalla (Abierto → "En espera")
+        estadoBD: t.estadoBD,
+        esFinal: !!t.esFinal,
+        fechaActualizacion: t.fechaActualizacion,
+        fechaCierre: t.fechaCierre ? String(t.fechaCierre).slice(0, 10) : '',
+        date: textoFecha(t.fechaCreacion),
+        fechaExacta: String(t.fechaCreacion || '').slice(0, 10),
+        fechaCompromiso: fechaCompromiso(t.fechaCreacion),
+        solicitante: t.solicitante,
+        empresa: t.empresa,
+        responsable: t.responsable,
+        tipoTicket: t.tipoTicket,
+        pais: t.pais,
+        sistema: t.sistema,
+        ambiente: t.ambiente,
+        modulo: t.modulo,
+        contexto: '',
+        medioRecepcion: 'Portal',
+        enlaceExterno: '',
+        horas: `${horasNum.h}h ${horasNum.m}m`,
+        horasNum,
+        registrosHoras,
+        archivos: previo ? previo.archivos : [],         // se llenan con detalle.php (adjuntos guardados en el servidor)
+        soluciones: previo ? previo.soluciones : []
+    };
+}
+
+/** Comentarios + eventos del sistema + horas, mezclados en orden cronológico. */
+function construirHistorial(data) {
+    const eventos = [];
+
+    (data.comentarios || []).forEach(c => eventos.push({
+        autor: c.autor, accion: c.texto, fecha: textoFecha(c.fecha, true), tipo: 'comentario', orden: c.fecha
+    }));
+    (data.historial || []).forEach(h => eventos.push({
+        autor: h.autor, accion: h.texto, fecha: textoFecha(h.fecha, true), tipo: 'sistema', orden: h.fecha
+    }));
+    ((data.ticket && data.ticket.actividades) || []).forEach(a => {
+        const h = Math.floor((a.minutos || 0) / 60);
+        const m = (a.minutos || 0) % 60;
+        eventos.push({
+            autor: a.autor,
+            accion: `Registró ${h}h ${m}m${a.nota ? ` - ${a.nota}` : ''}`,
+            fecha: textoFecha(a.fechaRegistro, true),
+            tipo: 'horas',
+            orden: a.fechaRegistro
         });
+    });
+
+    eventos.sort((a, b) => String(a.orden).localeCompare(String(b.orden)));
+    return eventos.map(({ orden, ...evento }) => evento);
+}
+
+/** Guarda en la copia local lo que devolvió detalle.php (o cualquier acción sobre un ticket). */
+function aplicarDetalle(data) {
+    const folio = data.ticket.folio;
+    const indice = estado.tickets.findIndex(t => t.id === folio);
+    const previo = indice >= 0 ? estado.tickets[indice] : null;
+
+    const ticket = aTicketUI(data.ticket, previo);
+    ticket.soluciones = (data.soluciones || []).map(s => ({
+        autor: s.autor, texto: s.texto, fecha: textoFecha(s.fecha, true)
+    }));
+    ticket.archivos = (data.adjuntos || []).map(a => ({
+        id: a.id,
+        name: a.nombre,
+        bytes: a.bytes,
+        autor: a.autor,
+        fecha: textoFecha(a.fecha, true),
+        url: `php/tickets/adjunto.php?id=${a.id}`,              // descarga
+        urlVer: `php/tickets/adjunto.php?id=${a.id}&ver=1`      // ver en el navegador (PDF, imágenes)
+    }));
+
+    if (indice >= 0) {
+        estado.tickets[indice] = ticket;
+    } else {
+        estado.tickets.unshift(ticket);
+    }
+    estado.historial[folio] = construirHistorial(data);
+    return ticket;
+}
+
+/* ================================================================ modelo */
+
+export class TicketModel {
+
+    /* ---------- lectura (síncrona, sobre la copia en memoria) ---------- */
+
+    getAllTickets() {
+        return estado.tickets;
     }
 
-    countActiveTickets() {
-        this.recargarTicketsDesdeStorage();
-        return this.tickets.filter(t => t.status !== 'Resuelto').length;
+    getTicketById(id) {
+        return estado.tickets.find(t => t.id === id);
     }
 
-    countCriticosSinResolver() {
-        this.recargarTicketsDesdeStorage();
-        return this.tickets.filter(t => t.priority === 'Alta' && t.status !== 'Resuelto').length;
-    }
-
-    countByStatus(status) {
-        this.recargarTicketsDesdeStorage();
-        return this.tickets.filter(t => t.status === status).length;
-    }
-
-    calcularFechaCompromiso() {
-        const date = new Date();
-        date.setDate(date.getDate() + 1);
-        const dayOfWeek = date.getDay();
-        if (dayOfWeek === 6) date.setDate(date.getDate() + 2);
-        else if (dayOfWeek === 0) date.setDate(date.getDate() + 1);
-        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    }
-
-    createTicket(title, category, priority, description, archivos, extraData) {
-        this.recargarTicketsDesdeStorage();
-        const hoy = new Date();
-        const fechaExacta = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
-
-        // ✅ CAMBIO: el folio ya no puede repetirse (antes era un número al azar y podía chocar con otro ticket)
-        let nuevoId;
-        do {
-            nuevoId = `TK-${Math.floor(Math.random() * 9000) + 1000}`;
-        } while (this.tickets.some(t => t.id === nuevoId));
-
-        const newTicket = {
-            id: nuevoId, title, category, priority, status: 'Abierto', description, archivos: archivos || [],
-            date: new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }), fechaExacta,
-            solicitante: extraData.solicitante || 'Laura Méndez', empresa: extraData.empresa || 'Grupo Atlas', responsable: 'Sin asignar',
-            ...extraData, pais: extraData.pais || 'Global'
-        };
-
-        this.tickets.push(newTicket);
-
-        // ✅ CAMBIO: el ticket nuevo nace con su historial inicial
-        if (!this.historial[newTicket.id]) {
-            this.historial[newTicket.id] = [{
-                autor: newTicket.solicitante,
-                accion: 'Ticket creado',
-                fecha: 'Hoy, ' + hoy.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-                tipo: 'sistema'
-            }];
-        }
-
-        this.guardarEnSessionStorage();
-        return newTicket;
-    }
-
-    addComment(ticketId, commentText, autor = 'Laura Méndez') {
-        this.recargarTicketsDesdeStorage();
-        const formattedDate = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ', ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-        if (!this.historial[ticketId]) this.historial[ticketId] = [];
-        this.historial[ticketId].push({ autor, accion: commentText, fecha: formattedDate, tipo: "comentario" });
-        this.guardarEnSessionStorage();
-    }
-
-    guardarSolucion(ticketId, solucionTexto, autor = 'Laura Méndez') {
-        this.recargarTicketsDesdeStorage();
-        const ticket = this.getTicketById(ticketId);
-        if (ticket) {
-            if (!ticket.soluciones) ticket.soluciones = [];
-            ticket.soluciones.push({ texto: solucionTexto, autor, fecha: 'Hoy, ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) });
-            if (!this.historial[ticketId]) this.historial[ticketId] = [];
-            this.historial[ticketId].push({ autor, accion: 'Solución documentada', fecha: 'Hoy, ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), tipo: 'sistema' });
-            this.guardarEnSessionStorage();
-            return true;
-        }
-        return false;
-    }
-
-    asignarResponsable(ticketId, nuevoConsultor) {
-        this.recargarTicketsDesdeStorage();
-        const ticket = this.getTicketById(ticketId);
-        if (ticket) {
-            const anterior = ticket.responsable && ticket.responsable !== 'Sin asignar' ? ticket.responsable : null;
-            ticket.responsable = nuevoConsultor;
-            if (!this.historial[ticketId]) this.historial[ticketId] = [];
-            
-            let accionHistorial = anterior && anterior !== nuevoConsultor ? `Reasignado de ${anterior} a ${nuevoConsultor}` : (!anterior ? `Ticket asignado a ${nuevoConsultor}` : null);
-            if (accionHistorial) {
-                this.historial[ticketId].push({ autor: 'Sistema', accion: accionHistorial, fecha: 'Hoy, ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), tipo: 'sistema' });
-            }
-            this.guardarEnSessionStorage();
-            return true;
-        }
-        return false;
-    }
-
-    updateStatus(ticketId, newStatus) {
-        this.recargarTicketsDesdeStorage();
-        const ticket = this.getTicketById(ticketId);
-        if (!ticket) return null;
-        const oldStatus = ticket.status;
-        ticket.status = newStatus;
-        if (!this.historial[ticketId]) this.historial[ticketId] = [];
-        this.historial[ticketId].push({ autor: "Sistema", accion: `Estado cambiado: ${oldStatus} → ${newStatus}`, fecha: "Hoy, " + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), tipo: "sistema" });
-        this.guardarEnSessionStorage();
-        return ticket;
-    }
-
-    registrarHoras(ticketId, horas, minutos, nota, autor = 'Consultor') {
-        this.recargarTicketsDesdeStorage();
-        const ticket = this.getTicketById(ticketId);
-        if (!ticket) return false;
-        if (!ticket.registrosHoras) ticket.registrosHoras = [];
-        const fechaActual = new Date();
-        ticket.registrosHoras.push({ autor, horas: parseInt(horas) || 0, minutos: parseInt(minutos) || 0, nota: nota || '', fecha: 'Hoy, ' + fechaActual.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), fechaISO: fechaActual.toISOString().split('T')[0] });
-
-        let totalMinutos = 0;
-        ticket.registrosHoras.forEach(r => { totalMinutos += (r.horas * 60) + r.minutos; });
-        ticket.horasNum = { h: Math.floor(totalMinutos / 60), m: totalMinutos % 60 };
-        ticket.horas = `${ticket.horasNum.h}h ${ticket.horasNum.m}m`;
-
-        if (!this.historial[ticketId]) this.historial[ticketId] = [];
-        const textoNota = nota ? ` - ${nota}` : '';
-        this.historial[ticketId].push({ autor, accion: `Registró ${horas}h ${minutos}m${textoNota}`, fecha: 'Hoy, ' + fechaActual.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), tipo: 'horas' });
-        this.guardarEnSessionStorage();
-        return true;
+    /** El historial se llena al abrir el detalle del ticket (cargarDetalle). */
+    getHistoryByTicketId(id) {
+        return estado.historial[id] || [];
     }
 
     horasPorConsultor(ticketId) {
-        this.recargarTicketsDesdeStorage();
         const ticket = this.getTicketById(ticketId);
         if (!ticket || !ticket.registrosHoras) return {};
+
         const desglose = {};
         ticket.registrosHoras.forEach(r => {
             if (!desglose[r.autor]) desglose[r.autor] = { minutos: 0, registros: [] };
@@ -212,5 +191,126 @@ export class TicketModel {
             desglose[autor].total = `${Math.floor(totalMin / 60)}h ${totalMin % 60}m`;
         });
         return desglose;
+    }
+
+    /* ---------- sincronización con el servidor ---------- */
+
+    /** Descarga los tickets que el usuario puede ver (el servidor ya filtra por rol). */
+    async cargar() {
+        const data = await api('listar.php');
+        const previos = new Map(estado.tickets.map(t => [t.id, t]));
+        estado.tickets = data.tickets.map(t => aTicketUI(t, previos.get(t.folio)));
+        return estado.tickets;
+    }
+
+    /** Trae comentarios, soluciones, historial y horas de un ticket. */
+    async cargarDetalle(folio) {
+        const ticket = this.getTicketById(folio);
+        if (!ticket) throw new Error(`El ticket ${folio} no está en la lista.`);
+        const data = await api(`detalle.php?idTicket=${ticket.idTicket}`);
+        return aplicarDetalle(data);
+    }
+
+    /** Consultores activos, para el modal de asignación: [{ id, nombre }] */
+    async consultores() {
+        const data = await api('consultores.php');
+        return data.consultores;
+    }
+
+    /** Catálogos (tipos, prioridades, estados, países). */
+    async catalogos() {
+        return api('catalogos.php');
+    }
+
+    /* ---------- acciones (asíncronas: lanzan Error si el servidor las rechaza) ---------- */
+
+    // Se conserva la firma anterior; `category` ya no se usa porque se deduce de módulo/sistema.
+    async createTicket(title, category, priority, description, archivos = [], extra = {}) {
+        const data = await api('crear.php', {
+            method: 'POST',
+            body: {
+                titulo: title,
+                descripcion: description,
+                prioridad: priority,
+                tipoTicket: extra.tipoTicket,
+                pais: extra.pais,
+                modulo: extra.modulo,
+                sistema: extra.sistema,
+                ambiente: extra.ambiente,
+                empresa: extra.empresa
+            }
+        });
+        const ticket = aTicketUI(data.ticket);
+        estado.tickets.unshift(ticket);
+
+        // Los adjuntos se suben después de crear el ticket. Si fallan, el ticket ya existe:
+        // se avisa con `errorAdjuntos` para que la pantalla lo informe.
+        const files = (archivos || []).map(a => a.file || a).filter(f => f instanceof Blob);
+        if (files.length > 0) {
+            try {
+                return await this.adjuntar(ticket.id, files);
+            } catch (error) {
+                ticket.errorAdjuntos = error.message;
+            }
+        }
+        return ticket;
+    }
+
+    /** Sube uno o varios archivos al ticket (php/tickets/adjuntar.php). Devuelve el ticket actualizado. */
+    async adjuntar(ticketId, files) {
+        const ticket = this.getTicketById(ticketId);
+        if (!ticket) throw new Error(`El ticket ${ticketId} no está en la lista.`);
+        const formData = new FormData();
+        formData.append('idTicket', ticket.idTicket);
+        Array.from(files).forEach(f => formData.append('archivos[]', f, f.name));
+        const data = await pedir('php/tickets/adjuntar.php', { formData });
+        return aplicarDetalle(data);
+    }
+
+    async addComment(ticketId, texto) {
+        const ticket = this.getTicketById(ticketId);
+        const data = await api('comentar.php', { method: 'POST', body: { idTicket: ticket.idTicket, texto } });
+        return aplicarDetalle(data);
+    }
+
+    async guardarSolucion(ticketId, texto) {
+        const ticket = this.getTicketById(ticketId);
+        const data = await api('solucion.php', { method: 'POST', body: { idTicket: ticket.idTicket, texto } });
+        return aplicarDetalle(data);
+    }
+
+    /** El administrador asigna o reasigna el ticket a un consultor (por id, no por nombre). */
+    async asignarResponsable(ticketId, idConsultor, observaciones = '') {
+        const ticket = this.getTicketById(ticketId);
+        const data = await api('asignar.php', {
+            method: 'POST',
+            body: { idTicket: ticket.idTicket, idConsultor, observaciones }
+        });
+        return aplicarDetalle(data);
+    }
+
+    async registrarHoras(ticketId, horas, minutos, nota) {
+        const ticket = this.getTicketById(ticketId);
+        const data = await api('horas.php', {
+            method: 'POST',
+            body: { idTicket: ticket.idTicket, horas: parseInt(horas, 10) || 0, minutos: parseInt(minutos, 10) || 0, nota: nota || '' }
+        });
+        return aplicarDetalle(data);
+    }
+
+    async escalar(ticketId, motivo = '') {
+        const ticket = this.getTicketById(ticketId);
+        const data = await api('escalar.php', { method: 'POST', body: { idTicket: ticket.idTicket, motivo } });
+        return aplicarDetalle(data);
+    }
+
+    /** Hoy solo se permite cerrar ("Resuelto"); los demás estados los mueve el servidor. */
+    async updateStatus(ticketId, nuevoEstado) {
+        if (nuevoEstado !== 'Resuelto') {
+            throw new Error('Este estado lo cambia el sistema automáticamente.');
+        }
+        const ticket = this.getTicketById(ticketId);
+        const data = await api('cerrar.php', { method: 'POST', body: { idTicket: ticket.idTicket } });
+        return aplicarDetalle(data);
     }
 }

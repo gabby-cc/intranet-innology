@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/_storage.php';
+require_once __DIR__ . '/../_auth.php';
 
 function fallo(int $codigo, string $mensaje): never
 {
@@ -21,6 +22,7 @@ const CONTENT_TYPES = [
 ];
 
 try {
+    requerirModulo(MOD_RH);   // solo quien tenga el módulo RH puede descargar
     require_once __DIR__ . '/../conexion.php';   // define $conexion
 
     $tipo = (string)($_GET['tipo'] ?? '');
@@ -52,6 +54,9 @@ try {
         $ascii = 'documento.' . $ext;
     }
 
+    while (ob_get_level() > 0) {
+        ob_end_clean();   // se envía el archivo directo, sin guardarlo en memoria
+    }
     header('Content-Type: ' . (CONTENT_TYPES[$ext] ?? 'application/octet-stream'));
     header('Content-Length: ' . filesize($ruta));
     header('Content-Disposition: attachment; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($nombre));

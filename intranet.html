@@ -124,7 +124,7 @@
                     <svg class="bell-icon" id="bell-icon" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
                     <span class="notification-dot"></span>
                     <div class="notifications-dropdown" id="notifications-dropdown">
-                        <div class="notif-header">Notificaciones</div>
+                        <div class="notif-header" style="display: flex; justify-content: space-between; align-items: center;">Notificaciones <a href="#" id="notif-marcar-todas" style="font-size: 0.75rem; font-weight: 500; color: var(--primary-red); text-decoration: none;">Marcar todas como leídas</a></div>
                         <div class="notif-list">
                             <!-- Se llena dinámicamente con JS -->
                         </div>
@@ -140,7 +140,7 @@
         <!--  INICIO -->
         <section id="view-inicio" class="view-section active">
             <div class="hero-banner">
-                <div class="hero-text"><span class="tag">Cliente</span><h1>Buenas tardes, Laura</h1><p>Jueves, 22 de octubre de 2026</p></div>
+                <div class="hero-text"><span class="tag">Intranet</span><h1>Bienvenido</h1><p></p></div>
                 <div class="hero-stats-container"><div class="hero-stats"></div></div>
             </div>
             <div class="dashboard-grid">
@@ -191,7 +191,7 @@
                 <div class="table-filters">
                     <input type="text" id="filter-text" placeholder="Buscar por número, asunto" class="filter-input">
                     <select id="filter-status" class="filter-select"><option value="todos">Todos los estados</option><option value="En atención">En atención</option><option value="En espera">En espera</option><option value="Resuelto">Resuelto</option></select>
-                    <select id="filter-priority" class="filter-select"><option value="todas">Todas las prioridades</option><option value="Alta">Alta</option><option value="Media">Media</option><option value="Baja">Baja</option></select>
+                    <select id="filter-priority" class="filter-select"><option value="todas">Todas las prioridades</option></select>
                 </div>
                 <table class="tickets-table">
                     <thead><tr><th>Número</th><th>Asunto</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Actualizado</th></tr></thead>
@@ -246,23 +246,11 @@
                         <div class="form-row">
                             <div class="form-group">
                                 <label>Tipo de ticket</label>
-                                <select id="new-ticket-type" class="form-control">
-                                    <option value="Funcional">Funcional</option>
-                                    <option value="Técnico">Técnico</option>
-                                </select>
+                                <select id="new-ticket-type" class="form-control"><option value="">Cargando...</option></select>
                             </div>
                             <div class="form-group">
                                 <label>País</label>
-                                <select id="new-ticket-country" class="form-control">
-                                    <option value="México">México</option>
-                                    <option value="Colombia">Colombia</option>
-                                    <option value="España">España</option>
-                                    <option value="Ecuador">Ecuador</option>
-                                    <option value="Perú">Perú</option>
-                                    <option value="Chile">Chile</option>
-                                    <option value="Argentina">Argentina</option>
-                                    <option value="Global">Global</option>
-                                </select>
+                                <select id="new-ticket-country" class="form-control"><option value="">Sin especificar</option></select>
                             </div>
                         </div>
                         <div class="form-row">
@@ -271,11 +259,12 @@
                                 <input type="text" id="new-ticket-empresa" class="form-control" placeholder="Ej: Innology Services, Grupo Atlas, etc.">
                             </div>
                         </div>
-                        <div id="conditional-fields" style="background: #F9FAFB; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #E5E7EB; display: none;">
-                            <div id="group-funcional" style="display: none;">
+                        <div id="conditional-fields" style="background: #F9FAFB; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #E5E7EB; ">
+                            <div id="group-funcional" style="margin-bottom: 15px;">
                                 <div class="form-group" style="margin-bottom: 0;">
-                                    <label>Módulo</label>
+                                    <label>Módulo afectado (opcional)</label>
                                     <select id="new-ticket-modulo" class="form-control">
+                                        <option value="">Sin especificar</option>
                                         <option value="Ventas">Ventas</option>
                                         <option value="Compras">Compras</option>
                                         <option value="Contabilidad">Contabilidad</option>
@@ -283,15 +272,16 @@
                                     </select>
                                 </div>
                             </div>
-                            <div id="group-tecnico" style="display: none;">
+                            <div id="group-tecnico">
                                 <div class="form-row" style="margin-bottom: 0;">
                                     <div class="form-group" style="margin-bottom: 0;">
-                                        <label>Sistema</label>
+                                        <label>Sistema (opcional)</label>
                                         <input type="text" id="new-ticket-sistema" class="form-control" placeholder="Ej: SAP, Oracle, Portal Web">
                                     </div>
                                     <div class="form-group" style="margin-bottom: 0;">
-                                        <label>Ambiente</label>
+                                        <label>Ambiente (opcional)</label>
                                         <select id="new-ticket-ambiente" class="form-control">
+                                            <option value="">Sin especificar</option>
                                             <option value="Producción">Producción</option>
                                             <option value="Pruebas">Pruebas</option>
                                             <option value="Desarrollo">Desarrollo</option>
@@ -303,11 +293,7 @@
                         <div class="form-row">
                             <div class="form-group">
                                 <label>Prioridad</label>
-                                <select id="new-ticket-priority" class="form-control">
-                                    <option value="Alta">Alta</option>
-                                    <option value="Media" selected>Media</option>
-                                    <option value="Baja">Baja</option>
-                                </select>
+                                <select id="new-ticket-priority" class="form-control"><option value="">Cargando...</option></select>
                             </div>
                         </div>
                         <div class="form-group">
@@ -375,6 +361,16 @@
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <button class="btn-primary" id="dt-btn-enviar" style="width: auto; padding: 8px 20px;">Enviar</button>
                         </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom: 20px; padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Archivos adjuntos</h3>
+                        <ul id="dt-adjuntos-list" style="list-style: none; padding: 0; margin: 0 0 15px 0;"></ul>
+                        <div id="dt-adjuntar-box" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <input type="file" id="dt-adjuntos-input" multiple class="form-control" style="flex: 1; min-width: 200px; padding: 6px; background: #FAFAFA;">
+                            <button class="btn-secondary" id="btn-dt-adjuntar" style="padding: 8px 16px;">Adjuntar</button>
+                        </div>
+                        <p style="font-size: 0.75rem; color: #9CA3AF; margin: 8px 0 0 0;">PDF, Word, Excel, CSV, TXT, PowerPoint, imágenes o ZIP. Máximo 10 MB por archivo.</p>
                     </div>
 
                     <div class="card" style="padding: 20px;">
@@ -635,12 +631,7 @@
             <div class="table-container">
                 <div class="table-filters">
                     <input type="text" id="filter-user-text" placeholder="Buscar por nombre o correo..." class="filter-input">
-                    <select id="filter-user-role" class="filter-select">
-                        <option>Todos los roles</option>
-                        <option>Solicitante</option>
-                        <option>Consultor</option>
-                        <option>Administrador</option>
-                    </select>
+                    <select id="filter-user-role" class="filter-select"><option>Todos los roles</option></select>
                 </div>
                 <table class="tickets-table">
                     <thead><tr><th>Usuario</th><th>Rol</th><th>Perfil</th><th>Estado</th><th>Acciones</th></tr></thead>
@@ -658,12 +649,22 @@
                             <input type="hidden" id="user-id">
                             <div class="form-row">
                                 <div class="form-group">
-                                    <label>Nombre completo *</label>
+                                    <label>Nombre(s) *</label>
                                     <input type="text" id="user-name" class="form-control" required>
                                 </div>
                                 <div class="form-group">
                                     <label>Correo electrónico *</label>
                                     <input type="email" id="user-email" class="form-control" required placeholder="usuario@innology.com">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Apellido paterno</label>
+                                    <input type="text" id="user-apellido-paterno" class="form-control" placeholder="Obligatorio para el personal">
+                                </div>
+                                <div class="form-group">
+                                    <label>Apellido materno</label>
+                                    <input type="text" id="user-apellido-materno" class="form-control">
                                 </div>
                             </div>
                             <div class="form-row">
@@ -678,21 +679,8 @@
                             </div>
                             <div class="form-row">
                                 <div class="form-group">
-                                    <label>Fecha de nacimiento *</label>
-                                    <input type="date" id="user-birthdate" class="form-control" required>
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
                                     <label>Rol *</label>
-                                    <select id="user-rol" class="form-control" required>
-                                        <option value="" disabled selected>Selecciona un rol...</option>
-                                        <option value="Solicitante">Solicitante</option>
-                                        <option value="Consultor">Consultor</option>
-                                        <option value="Administrador">Administrador</option>
-                                        <option value="RH">RH (Recursos Humanos)</option>
-
-                                    </select>
+                                    <select id="user-rol" class="form-control" required><option value="" disabled selected>Selecciona un rol...</option></select>
                                 </div>
                                 <div class="form-group">
                                     <label>Estado *</label>
@@ -1178,9 +1166,9 @@
             <div class="interview-layout">
                 <div class="calendar-card">
                     <div class="calendar-header-controls">
-                        <button id="btn-prev-month" class="btn-icon" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&lt;</button>
-                        <h2 id="calendar-month-year" style="font-family: var(--font-serif); font-size: 1.5rem; margin: 0;">Mes Año</h2>
-                        <button id="btn-next-month" class="btn-icon" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&gt;</button>
+                        <button id="rh-btn-prev-month" onclick="cambiarMesRH(-1)" class="btn-icon" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&lt;</button>
+                        <h2 id="rh-calendar-month-year" style="font-family: var(--font-serif); font-size: 1.5rem; margin: 0; color: var(--text-dark);">Diciembre 2026</h2>
+                        <button type="button" id="rh-btn-next-month" onclick="cambiarMesRH(1)" class="btn-icon" aria-label="Mes siguiente" style="background: #F3F4F6; border: 1px solid #D1D5DB; border-radius: 4px; padding: 5px 15px; cursor: pointer;">&gt;</button>
                     </div>
                     <div class="calendar-grid" id="calendar-grid"></div>
                 </div>
@@ -1214,23 +1202,39 @@
                 <div>
                     <h1 class="page-title">Registro de Horas</h1>
                     <div class="title-underline"></div>
-                    <p style="color: var(--text-light); font-size: 0.95rem;">Importa el Excel del checador y revisa las horas de cada Trainee. También puedes registrar o corregir una asistencia manualmente.</p>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">
+                        Importa el Excel del checador y revisa las horas de cada Trainee. También puedes registrar o corregir una asistencia manualmente.
+                    </p>
                 </div>
-                <div style="display: flex; gap: 10px;">
-                    <button class="btn-secondary" id="btn-importar-excel">Importar Excel del checador</button>
-                    <button class="btn-primary" id="btn-nuevo-registro-horas" style="width: auto; padding: 10px 20px;">+ Registrar manualmente</button>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" class="btn-secondary" id="btn-importar-excel">Importar Excel del checador</button>
+                    <button type="button" class="btn-primary" id="btn-nuevo-registro-horas" style="width: auto; padding: 10px 20px;">+ Registrar manualmente</button>
                 </div>
             </div>
-            <div class="tickets-summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));">
-                <div class="summary-card" style="border-top-color: var(--primary-red);"><h2 id="horas-total-periodo">0h 00m</h2><p>Horas autorizadas (según filtros)</p></div>
-                <div class="summary-card" style="border-top-color: var(--text-dark);"><h2 id="horas-total-registros">0</h2><p>Registros mostrados</p></div>
-                <div class="summary-card" style="border-top-color: #F59E0B;"><h2 id="horas-incompletos">0</h2><p>Incompletos por revisar</p></div>
-                <div class="summary-card" style="border-top-color: #DC2626;"><h2 id="horas-retardos" style="color: #DC2626;">0</h2><p>Retardos</p></div>
-                <div class="summary-card" style="border-top-color: #10B981;"><h2 id="horas-ultima-importacion" style="font-size: 1.3rem; line-height: 1.3;">Sin importar</h2><p>Última importación</p></div>
+
+            <!-- 4 cuadros alineados en una fila -->
+            <div class="tickets-summary-grid horas-summary-grid">
+                <div class="summary-card" style="border-top-color: var(--primary-red);">
+                    <h2 id="horas-total-periodo">0h 00m</h2>
+                    <p>Horas autorizadas (según filtros)</p>
+                </div>
+                <div class="summary-card" style="border-top-color: var(--text-dark);">
+                    <h2 id="horas-total-registros">0</h2>
+                    <p>Registros mostrados</p>
+                </div>
+                <div class="summary-card" style="border-top-color: #F59E0B;">
+                    <h2 id="horas-incompletos">0</h2>
+                    <p>Incompletos por revisar</p>
+                </div>
+                <div class="summary-card" style="border-top-color: #DC2626;">
+                    <h2 id="horas-retardos" style="color: #DC2626;">0</h2>
+                    <p>Retardos</p>
+                </div>
             </div>
+
             <div class="table-container">
-                <div class="table-filters" style="flex-wrap: wrap;">
-                    <input type="text" id="filter-horas-text" placeholder="Buscar por Trainee" class="filter-input" style="min-width: 200px;">
+                <div class="table-filters" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <input type="text" id="filter-horas-text" placeholder="Buscar por Trainee" class="filter-input" style="flex: 1; min-width: 200px;">
                     <input type="date" id="filter-horas-desde" class="filter-select" style="width: 160px;" title="Desde">
                     <input type="date" id="filter-horas-hasta" class="filter-select" style="width: 160px;" title="Hasta">
                     <select id="filter-horas-estado" class="filter-select" style="width: 180px;">
@@ -1241,7 +1245,18 @@
                     </select>
                 </div>
                 <table class="tickets-table">
-                    <thead><tr><th>Trainee</th><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Observaciones</th><th>Estado</th><th>Acciones</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>Trainee</th>
+                            <th>Fecha</th>
+                            <th>Entrada</th>
+                            <th>Salida</th>
+                            <th>Horas</th>
+                            <th>Observaciones</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
                     <tbody id="horas-tbody"></tbody>
                 </table>
             </div>
@@ -1281,7 +1296,7 @@
                 </div>
                 <table class="tickets-table">
                     <thead><tr><th>Nombre de la plantilla</th><th>Archivo</th><th>Fecha de carga</th><th>Estado</th><th>Acciones</th></tr></thead>
-                    <tbody id="docs-tbody"></tbody>
+                    <tbody id="rh-docs-tbody"></tbody>
                 </table>
             </div>
         </section>

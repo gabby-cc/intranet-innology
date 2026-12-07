@@ -14,8 +14,9 @@ export class CalendarController {
         // 1. Pintar los próximos eventos en el inicio
         this.view.renderUpcomingEvents(events);
         
-        // 2. Preparar la vista del calendario
-        this.view.renderCalendar(events);
+        // 2. Preparar la vista del calendario (Le pasamos el mes y año actuales)
+        const hoy = new Date();
+        this.view.renderCalendar(events, hoy.getMonth(), hoy.getFullYear());
 
         // 3. Escuchar el clic en "Ver calendario" del inicio
         const btnVerCalendario = document.querySelector('.card a.link-red[href="#"]');
@@ -23,8 +24,8 @@ export class CalendarController {
             btnVerCalendario.removeAttribute('onclick');
             btnVerCalendario.addEventListener('click', (e) => {
                 e.preventDefault();
-                // Simulamos el clic en el menú lateral para ir a calendario
-                document.querySelector('.menu-item[data-target="view-calendario"]').click();
+                const menuCalendario = document.querySelector('.menu-item[data-target="view-calendario"]');
+                if (menuCalendario) menuCalendario.click();
             });
         }
     }

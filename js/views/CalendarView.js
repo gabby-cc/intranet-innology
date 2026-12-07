@@ -40,22 +40,35 @@ export class CalendarView {
         if (!grid || !list) return;
 
         const monthNames = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+        
         if (title) title.textContent = `${monthNames[currentMonth]} de ${currentYear}`;
 
         grid.innerHTML = '';
         list.innerHTML = '';
 
+        // Calcular en qué día de la semana cae el día 1
         const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
         let startDay = firstDayOfMonth === 0 ? 6 : firstDayOfMonth - 1;
 
+        // Rellenar los espacios vacíos
         for (let i = 0; i < startDay; i++) {
             const emptyDiv = document.createElement('div');
             emptyDiv.className = 'calendar-day empty';
             grid.appendChild(emptyDiv);
         }
 
-        const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+        // ✅ LA MAGIA INFALIBLE: Arrays con los días exactos de cada mes
+        const daysInMonths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        
+        // Comprobar si es año bisiesto (Regla: divisible por 4, excepto si es divisible por 100, salvo que sea divisible por 400)
+        const esBisiesto = (currentYear % 4 === 0 && currentYear % 100 !== 0) || (currentYear % 400 === 0);
+        if (esBisiesto) {
+            daysInMonths[1] = 29; // Febrero pasa a tener 29
+        }
+
+        const daysInMonth = daysInMonths[currentMonth];
         const today = new Date();
+        let hayEventos = false;
 
         for (let day = 1; day <= daysInMonth; day++) {
             const dateStr = `${currentYear}-${(currentMonth + 1).toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
@@ -86,6 +99,7 @@ export class CalendarView {
             grid.appendChild(dayDiv);
 
             dayEvents.forEach(event => {
+                hayEventos = true;
                 const item = document.createElement('div');
                 item.className = 'event-item-list';
                 item.innerHTML = `
@@ -102,7 +116,7 @@ export class CalendarView {
             });
         }
 
-        if (list.innerHTML === '') {
+        if (!hayEventos) {
             list.innerHTML = '<p style="color:#9CA3AF;font-size:.85rem;text-align:center;padding:20px;">No hay eventos programados para este mes.</p>';
         }
     }

@@ -64,9 +64,9 @@ export class JcfController {
         
         this.alCambiar(this.model.lista);
         
-        // ✅ Guardamos en localStorage y avisamos a la intranet
-        localStorage.setItem('innology_jcf', JSON.stringify(this.model.lista || []));
-        window.dispatchEvent(new Event('rhDataUpdated')); 
+        // Avisa al inicio de la intranet (cumpleaños y próximos eventos). Los datos se pasan por alCambiar,
+        // no se guardan en el navegador (son datos personales).
+        window.dispatchEvent(new Event('rhDataUpdated'));
     }
 
     validar(d) {

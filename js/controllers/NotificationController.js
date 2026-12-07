@@ -1,140 +1,82 @@
 import { NotificationModel } from '../models/NotificationModel.js';
-import { TicketModel } from '../models/TicketModel.js';
+import { esc } from '../servidor.js';
+
+const CADA_CUANTO_MS = 60000;   // se vuelve a preguntar al servidor cada minuto
 
 export class NotificationController {
     constructor() {
         this.model = new NotificationModel();
-        const user = JSON.parse(sessionStorage.getItem('innology_user'));
-        this.currentUser = user ? user.nombre : 'Laura Méndez'; 
-        this.currentRole = user ? user.rol : 'Cliente';
-        
         this.container = document.getElementById('notifications-dropdown');
         this.list = this.container ? this.container.querySelector('.notif-list') : null;
-        
         this.init();
-    }
-
-    // ✅ NUEVO: ¿existe todavía el ticket al que apunta una notificación?
-    // Solo se usa cuando los tickets ya viven en localStorage (así todas las pestañas ven los mismos).
-    ticketExiste(ticketId) {
-        try {
-            return !!new TicketModel().getTicketById(ticketId);
-        } catch (error) {
-            return true; // ante la duda, no borramos nada
-        }
-    }
-
-    // ✅ NUEVO: ¿esta notificación apunta a un ticket que ya no existe?
-    esNotificacionHuerfana(notif) {
-        if (!localStorage.getItem('innology_tickets')) return false;   // protección: si no hay tickets guardados, no limpiar
-        if (!notif || notif.targetView !== 'view-tickets') return false;
-        if (!notif.targetId || !String(notif.targetId).startsWith('TK-')) return false;
-        return !this.ticketExiste(notif.targetId);
-    }
-
-    // ✅ NUEVO: borra las notificaciones de tickets que ya no existen (las "viejas" que quedaban trabadas)
-    limpiarNotificacionesHuerfanas() {
-        try {
-            const mias = this.model.getByUser(this.currentUser, this.currentRole) || [];
-            mias.forEach(n => {
-                if (this.esNotificacionHuerfana(n)) {
-                    this.model.deleteById(String(n.id));
-                }
-            });
-            this.model = new NotificationModel();
-        } catch (error) {
-            console.warn('⚠️ No se pudieron limpiar las notificaciones antiguas:', error);
-        }
     }
 
     init() {
         if (!this.list) return;
-        
-        this.limpiarNotificacionesHuerfanas();
-        this.render();
-        
-        window.notify = (data) => {
-            this.model.create(data);
-            this.render();
-        };
 
-        window.addEventListener('storage', (e) => {
-            if (e.key === 'innology_notificaciones') {
-                this.model = new NotificationModel();
+        // Cualquier pantalla puede pedir que se actualice la campana después de una acción
+        window.recargarNotificaciones = () => this.refrescar();
+        // Compatibilidad: los avisos ya los crea el servidor; si algún código viejo llama a notify, solo se refresca
+        window.notify = () => this.refrescar();
+
+        this.refrescar();
+        setInterval(() => { if (!document.hidden) this.refrescar(); }, CADA_CUANTO_MS);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refrescar(); });
+
+        const marcarTodas = document.getElementById('notif-marcar-todas');
+        if (marcarTodas) {
+            marcarTodas.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.model.marcarTodas().catch(error => console.warn('No se pudieron marcar los avisos:', error));
                 this.render();
-            }
-        });
+            });
+        }
 
-        document.addEventListener('notificacionCreada', () => {
-            this.model = new NotificationModel();
-            this.render();
-        });
-
-        document.addEventListener('notificacionBorrada', () => {
-            this.model = new NotificationModel();
-            this.render();
-        });
-
-        // ✅ MANEJO DEL CLIC EN LA NOTIFICACIÓN
         this.list.addEventListener('click', (e) => {
             const item = e.target.closest('.notif-item');
-            if (item) {
-                const targetView = item.getAttribute('data-target');
-                const targetTicketId = item.getAttribute('data-ticket');
-                const notifId = item.getAttribute('data-id');
+            if (!item) return;
 
-                // 1. Ocultamos el menú y borramos el modelo
-                this.container.classList.remove('active');
+            const targetView = item.getAttribute('data-target');
+            const targetTicketId = item.getAttribute('data-ticket');
+            const notifId = item.getAttribute('data-id');
 
-                // ✅ CAMBIO: protegido. Si el borrado fallara, igual seguimos con lo demás.
-                try {
-                    this.model.deleteById(notifId);
-                } catch (error) {
-                    console.error('⚠️ No se pudo borrar la notificación:', error);
-                }
-                
-                // 2. Actualizamos la lista en pantalla (esto borra el nodo visual)
-                this.render();
+            this.container.classList.remove('active');
 
-                // 3. Si la lista quedó vacía, apagamos el punto rojo
-                if (this.list.children.length === 0) {
-                    const dot = document.querySelector('.notification-dot');
-                    if (dot) dot.style.display = 'none';
-                }
+            this.model.marcarLeida(notifId).catch(error => console.warn('No se pudo marcar el aviso como leído:', error));
+            this.render();
 
-                // ✅ CAMBIO: si apunta a un ticket que ya no existe, avisamos con claridad y no intentamos abrirlo
-                if (targetView === 'view-tickets' && targetTicketId && this.esNotificacionHuerfana({ targetView, targetId: targetTicketId })) {
-                    alert(`El ticket ${targetTicketId} ya no existe. La notificación se eliminó.`);
-                    return;
-                }
+            if (!targetView) return;
+            if (typeof window.switchView === 'function') window.switchView(targetView);
 
-                // 4. Redirección: esperamos un poquito más para que el borrado se procese
-                if (targetView && targetView.trim() !== '') {
-                    setTimeout(() => {
-                        if (typeof window.switchView === 'function') {
-                            window.switchView(targetView);
-                            
-                            if (targetView === 'view-tickets' && targetTicketId && window.ticketDetailController) {
-                                setTimeout(() => {
-                                    window.ticketDetailController.openTicket(targetTicketId);
-                                }, 150);
-                            }
-                        }
-                    }, 200); // Aumentado a 200ms para dar tiempo al DOM
+            if (targetView === 'view-tickets' && targetTicketId && window.ticketDetailController) {
+                const abrir = () => window.ticketDetailController.openTicket(targetTicketId);
+                // Si el ticket todavía no está en la lista (llegó hace poco), se recargan los tickets primero
+                if (typeof window.recargarTickets === 'function' && !window.ticketDetailController.model.getTicketById(targetTicketId)) {
+                    window.recargarTickets().then(abrir);
+                } else {
+                    setTimeout(abrir, 150);
                 }
             }
         });
     }
 
+    async refrescar() {
+        try {
+            await this.model.cargar();
+        } catch (error) {
+            console.warn('No se pudieron cargar las notificaciones:', error);
+        }
+        this.render();
+    }
+
     render() {
         if (!this.list) return;
-        
-        this.list.innerHTML = '';
-        
-        const userNotifs = this.model.getByUser(this.currentUser, this.currentRole);
+
+        const avisos = this.model.getAll();
         const dot = document.querySelector('.notification-dot');
 
-        if (userNotifs.length === 0) {
+        if (avisos.length === 0) {
             this.list.innerHTML = '<div style="padding: 20px; text-align: center; color: #9CA3AF; font-size: 0.9rem;">No tienes notificaciones nuevas.</div>';
             if (dot) dot.style.display = 'none';
             return;
@@ -142,30 +84,24 @@ export class NotificationController {
 
         if (dot) dot.style.display = 'block';
 
-        userNotifs.forEach(notif => {
-            const div = document.createElement('div');
-            div.className = 'notif-item';
-            div.setAttribute('data-id', notif.id); 
-            div.setAttribute('data-target', notif.targetView || '');
-            div.setAttribute('data-ticket', notif.targetId || '');
-            
-            let iconClass = 'system';
-            let iconText = 'SYS';
-            if (notif.tipo === 'ticket') { iconClass = 'ticket'; iconText = 'TK'; }
-            if (notif.tipo === 'usuario') { iconClass = 'doc'; iconText = 'USR'; }
-            if (notif.tipo === 'documento') { iconClass = 'doc'; iconText = 'DOC'; }
-            if (notif.tipo === 'reunion') { iconClass = 'system'; iconText = 'CAL'; }
+        const iconos = {
+            ticket:    ['ticket', 'TK'],
+            documento: ['doc', 'DOC'],
+            reunion:   ['system', 'CAL'],
+            usuario:   ['doc', 'USR'],
+        };
 
-            div.innerHTML = `
-                <div class="notif-icon ${iconClass}">${iconText}</div>
-                <div class="notif-text">
-                    <strong>${notif.titulo}</strong>
-                    <span>${notif.mensaje}</span>
-                    <span style="font-size: 0.7rem; color: #9CA3AF; margin-top: 2px;">${notif.fecha}</span>
-                </div>
-            `;
-            this.list.appendChild(div);
-        });
+        this.list.innerHTML = avisos.map(n => {
+            const [clase, texto] = iconos[n.tipo] || ['system', 'SYS'];
+            return `
+                <div class="notif-item" data-id="${esc(n.id)}" data-target="${esc(n.targetView)}" data-ticket="${esc(n.targetId)}">
+                    <div class="notif-icon ${clase}">${texto}</div>
+                    <div class="notif-text">
+                        <strong>${esc(n.titulo)}</strong>
+                        <span>${esc(n.mensaje)}</span>
+                        <span style="font-size: 0.7rem; color: #9CA3AF; margin-top: 2px;">${esc(n.fecha)}</span>
+                    </div>
+                </div>`;
+        }).join('');
     }
-
 }

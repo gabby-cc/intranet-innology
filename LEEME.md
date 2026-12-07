@@ -1,0 +1,115 @@
+# Intranet Innology Services
+
+## Puesta en marcha (XAMPP)
+
+1. Copia la carpeta en `C:\xampp\htdocs\intranet-innology` y abre `http://localhost/intranet-innology/`.
+2. Crea `php/conexion.php` a partir de `php/conexion.example.php` y pon el nombre de tu base. Ese archivo no se sube a Git.
+3. En phpMyAdmin (con respaldo antes), ejecuta en orden:
+   - `sql/005_permisos_base.sql` → **obligatorio**: da módulos a cada rol. Sin él nadie puede entrar.
+   - `sql/004_usuarios_campos.sql` → perfil, módulos y países del consultor, y país del cliente.
+   - `sql/006_modulos_restantes.sql` → **obligatorio**: tablas de notificaciones, calendario, documentos y reportes.
+     También corrige los acentos dañados (`Administraci?n` → `Administración`); con el nombre dañado nadie tiene
+     permisos de administrador.
+   - Ejecútalos desde phpMyAdmin (pestaña SQL o Importar) para que los acentos lleguen bien. Si usas la consola de
+     MySQL, agrega `--default-character-set=utf8mb4`.
+4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
+5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
+   correo existe, en qué formato está guardada la contraseña, si el estatus permite entrar y si su rol tiene módulos. Con `APP_DEBUG = true`,
+   la pantalla de login también muestra el motivo exacto debajo del mensaje.
+6. Antes de publicar: borra `php/auth/diagnostico.php` y pon `APP_DEBUG` en `false` en `conexion.php`.
+
+### Contraseñas guardadas
+
+El login reconoce bcrypt (`$2y$`, `$2a$`, `$2b$`), MD5, SHA-1, SHA-256 y texto plano, y las convierte a bcrypt `$2y$` al primer inicio de
+sesión. La columna `password` debe medir al menos 60 caracteres (`VARCHAR(255)` recomendado); si es más corta no se convierte.
+
+## Quién puede qué lo decide la base de datos
+
+El código solo comprueba. Tablas que mandan:
+
+| Tabla | Para qué |
+|---|---|
+| `roles` | Los roles. Se pueden crear nuevos sin tocar el código. |
+| `modulos` | Módulos de la intranet. El código reconoce `Tickets`, `Administración` y `RH`. |
+| `roles_modulos` | Qué módulos tiene cada rol. |
+| `usuario_permisos` | Excepción por persona: `puede_ver = 1` concede un módulo; `puede_ver = 0` lo quita. |
+
+Qué significa cada módulo:
+
+- **Tickets**: atiende tickets (ve y trabaja los que le asignaron; aparece entre los asignables).
+- **Administración**: ve todos los tickets, asigna, escala y cierra; gestiona usuarios; horas y reportes.
+- **RH**: módulo de Recursos Humanos.
+- Los **clientes** (tabla `clientes`) no tienen rol: siempre ven y crean sus propios tickets.
+
+Los cambios se notan al recargar la intranet. Un empleado cuyo rol no tenga ningún módulo no puede iniciar sesión.
+
+### Crear un rol nuevo (ejemplo)
+
+```sql
+INSERT INTO roles (nombre, descripcion) VALUES ('Supervisor', 'Supervisa tickets');
+
+INSERT INTO roles_modulos (id_rol, id_modulo)
+SELECT r.id_rol, m.id_modulo FROM roles r JOIN modulos m
+WHERE r.nombre = 'Supervisor' AND m.nombre IN ('Tickets', 'Administración');
+```
+
+El rol nuevo aparece solo en Gestión de Usuarios. No hay que cambiar código.
+
+### Excepción para una persona (ejemplo)
+
+```sql
+-- darle RH a un empleado cuyo rol no lo tiene
+INSERT INTO usuario_permisos (id_empleado, id_modulo, puede_ver)
+SELECT 7, id_modulo, 1 FROM modulos WHERE nombre = 'RH'
+ON DUPLICATE KEY UPDATE puede_ver = 1;
+```
+
+## Tickets
+
+Tipos, prioridades, estados y países salen de los catálogos de la base (`cat_*`). El código usa por nombre los estados
+`Abierto`, `Asignado`, `En proceso` y `Cerrado`. En pantalla, `Abierto` se ve como «En espera», `Asignado` y `En proceso` como
+«En atención», y los estados finales (`es_final = 1`) como «Resuelto».
+
+Los archivos adjuntos se guardan en `/storage/tickets` (tabla `adjuntos_ticket`). Se aceptan PDF, Word, Excel, CSV,
+TXT, PowerPoint, imágenes PNG/JPG y ZIP, hasta 10 MB por archivo. Se pueden adjuntar al crear el ticket o después,
+desde su detalle, mientras siga abierto.
+
+## Notificaciones
+
+Las crea el servidor (`php/_notificaciones.php`), no el navegador, así le llegan a la persona correcta en cualquier
+computadora. La campana se actualiza cada minuto. Tabla `notificaciones_ticket`: `estado_envio = 'pendiente'` significa
+sin leer, y `'enviado'` significa leída (`fecha_envio` = cuándo se leyó).
+
+| Evento | Quién recibe el aviso |
+|---|---|
+| Ticket creado | El cliente (confirmación) y todos los de Administración |
+| Ticket asignado o reasignado | El consultor nuevo, el anterior y el cliente |
+| Comentario | Si comenta el cliente: el consultor (o Administración si no hay consultor). Si comenta el personal: el cliente y el consultor |
+| Solución documentada | El cliente |
+| Ticket cerrado | El cliente y el consultor |
+| Reunión agendada | Los invitados nuevos. Si se cancela, todos los invitados |
+| Documento subido | Administración y quienes atienden tickets |
+
+Nadie recibe aviso de lo que hizo él mismo.
+
+## Calendario de reuniones
+
+Tablas `reuniones` y `reunion_participantes`. Las reuniones comerciales siguen en `reuniones_comerciales`. Administración
+ve todas las reuniones; los demás ven las que crearon y aquellas a las que los invitaron. Solo quien creó la reunión, o
+Administración, puede editarla. Las reuniones se agendan con al menos un día de anticipación.
+
+## Documentos
+
+Tabla `documentos_intranet`; los archivos están en `/storage/documentos`. El personal ve todos los documentos del módulo
+y los adjuntos de los tickets que puede ver. Un cliente ve solo lo que él subió y los adjuntos de sus tickets.
+
+## Reportes mensuales
+
+El Excel se arma en el navegador con los tickets de la base y la plantilla `Plantilla_Exportacion_Bitacora_Soporte.xlsx`.
+Cada reporte generado queda en `reportes_generados`. El botón 📥 del historial vuelve a generar el reporte con los
+datos actuales.
+
+## Inicio
+
+«Próximos eventos» muestra las reuniones y, a quien tiene RH, las entrevistas. «Cumpleaños» sale de trainees y JCF
+(módulo RH). Ya no se guarda nada de esto en el navegador (`localStorage`).

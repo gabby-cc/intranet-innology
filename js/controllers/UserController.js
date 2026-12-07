@@ -11,7 +11,12 @@ export class UserController {
     }
 
     async init() {
-        // ✅ 1. Cargamos los catálogos de forma asíncrona
+        // Los usuarios y los roles vienen de la base de datos
+        try {
+            await this.model.cargar();
+        } catch (error) {
+            alert('No se pudieron cargar los usuarios: ' + error.message);
+        }
         await this.cargarCatalogos();
 
         this.renderTable();
@@ -81,16 +86,45 @@ export class UserController {
     async cargarCatalogos() {
         try {
             const catalogos = await this.model.obtenerCatalogos();
-            
             this.renderizarCheckboxes('dropdown-modulos', catalogos.modulos);
             this.renderizarCheckboxes('dropdown-paises', catalogos.paises);
-            
+            this.llenarRoles();
+            this.llenarPaisSolicitante(catalogos.paises);
         } catch (error) {
             console.error("Error al cargar catálogos:", error);
         }
     }
 
-    // ✅ NUEVA FUNCIÓN: Genera el HTML de los checkboxes
+    // Los roles salen de la tabla `roles` de la base de datos (se pueden crear roles nuevos sin tocar el código);
+    // "Solicitante" se agrega aparte porque identifica a los clientes.
+    llenarRoles() {
+        const rolCliente = this.model.rolCliente();
+        const nombres = [...this.model.roles().map(r => r.nombre), rolCliente];
+
+        // los roles que atienden tickets (módulo Tickets) llevan perfil, módulos y países
+        this.view.rolesConPerfil = new Set(this.model.rolesConPerfil());
+
+        const selectRol = document.getElementById('user-rol');
+        if (selectRol) {
+            selectRol.innerHTML = '<option value="" disabled selected>Selecciona un rol...</option>';
+            nombres.forEach(nombre => selectRol.add(new Option(nombre, nombre)));
+        }
+
+        const filtroRol = document.getElementById('filter-user-role');
+        if (filtroRol) {
+            filtroRol.innerHTML = '';
+            filtroRol.add(new Option('Todos los roles', 'Todos los roles'));
+            nombres.forEach(nombre => filtroRol.add(new Option(nombre, nombre)));
+        }
+    }
+
+    llenarPaisSolicitante(paises) {
+        const select = document.getElementById('user-pais-solicitante');
+        if (!select) return;
+        select.innerHTML = '';
+        select.add(new Option('Sin especificar', ''));
+        paises.forEach(pais => select.add(new Option(pais, pais)));
+    }
     renderizarCheckboxes(containerId, opciones) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -238,119 +272,96 @@ export class UserController {
         this.editingId = null;
     }
 
-    saveUser() {
+    async saveUser() {
         const nombre = document.getElementById('user-name').value.trim();
+        const apellidoPaterno = document.getElementById('user-apellido-paterno').value.trim();
+        const apellidoMaterno = document.getElementById('user-apellido-materno').value.trim();
         const correo = document.getElementById('user-email').value.trim();
         const password = document.getElementById('user-password').value;
         const confirmPassword = document.getElementById('user-password-confirm').value;
         const rol = document.getElementById('user-rol').value;
         const estado = document.getElementById('user-estado').value;
-        
-        // ✅ NUEVO: Capturar la fecha de nacimiento
-        const fechaNacimiento = document.getElementById('user-birthdate').value;
+        const esCliente = rol === this.model.rolCliente();
 
-        let perfil = '-';
+        let perfil = '';
         let modulos = [];
         let paises = [];
         let empresa = '';
         let paisSolicitante = '';
 
-        // Validaciones
+        // Validaciones (el servidor vuelve a validar todo)
         if (!nombre || !correo || !rol || !estado) {
             alert('Por favor, llena todos los campos obligatorios (*).');
             return;
         }
-
-        // ✅ Validación de la fecha (opcional pero recomendada)
-        if (!fechaNacimiento) {
-            alert('Por favor, ingresa la fecha de nacimiento.');
+        if (!esCliente && !apellidoPaterno) {
+            alert('El apellido paterno es obligatorio para el personal.');
             return;
         }
-
         if ((password || confirmPassword) && password !== confirmPassword) {
             alert('❌ Las contraseñas no coinciden. Por favor, verifica.');
             return;
         }
-
+        if (!this.editingId && !password) {
+            alert('La contraseña es obligatoria para un nuevo usuario.');
+            return;
+        }
+        if (password && password.length < 8) {
+            alert('La contraseña debe tener al menos 8 caracteres.');
+            return;
+        }
         if (this.model.checkEmailExists(correo, this.editingId)) {
             alert('❌ Este correo electrónico ya está registrado. Usa otro.');
             return;
         }
 
-        // Capturar datos según el rol
-        if (rol === 'Consultor') {
+        // Datos según el rol
+        if (this.view.rolesConPerfil.has(rol)) {
             perfil = document.getElementById('user-perfil').value;
-            
             const modulosCheckboxes = document.querySelectorAll('#dropdown-modulos .items input[type="checkbox"]:checked');
             modulos = Array.from(modulosCheckboxes).map(cb => cb.value).filter(v => v !== 'Todos');
-            
             const paisesCheckboxes = document.querySelectorAll('#dropdown-paises .items input[type="checkbox"]:checked');
             paises = Array.from(paisesCheckboxes).map(cb => cb.value).filter(v => v !== 'Todos');
-
-        } else if (rol === 'Solicitante') {
+        } else if (esCliente) {
             empresa = document.getElementById('user-empresa').value.trim();
             paisSolicitante = document.getElementById('user-pais-solicitante').value;
-        }
-
-        // ✅ Incluir la fecha en el objeto
-        const userData = { 
-            nombre, correo, password, rol, perfil, modulos, paises, empresa, paisSolicitante, estado, fechaNacimiento 
-        };
-
-        if (this.editingId) {
-            const currentUser = JSON.parse(sessionStorage.getItem('innology_user'));
-            const userToEdit = this.model.getUserById(this.editingId);
-            
-            if (userToEdit.rol === 'Administrador' && userData.estado === 'Inactivo' && userToEdit.estado === 'Activo') {
-                const adminsActivos = this.model.getAllUsers().filter(u => u.rol === 'Administrador' && u.estado === 'Activo');
-                
-                if (currentUser && userToEdit.id === currentUser.id) {
-                    alert('⛔ No puedes desactivar tu propia cuenta de administrador.');
-                    return;
-                }
-                if (adminsActivos.length <= 1) {
-                    alert('⛔ No puedes desactivar al último administrador activo del sistema.');
-                    return;
-                }
-            }
-
-            this.model.updateUser(this.editingId, userData);
-            alert('✅ Usuario actualizado exitosamente.');
-        } else {
-            if (!password) {
-                alert('La contraseña es obligatoria para un nuevo usuario.');
+            if (!empresa) {
+                alert('La empresa o cliente es obligatoria para un solicitante.');
                 return;
             }
-            this.model.createUser(userData);
-            alert('✅ ¡Usuario creado exitosamente!');
         }
 
+        const boton = document.getElementById('btn-guardar-usuario');
+        if (boton) boton.disabled = true;   // evita guardar dos veces con un doble clic
+        try {
+            await this.model.guardar({
+                id: this.editingId || '',
+                nombre, apellidoPaterno, apellidoMaterno, correo, password,
+                rol, estado, perfil, modulos, paises, empresa, paisSolicitante
+            });
+        } catch (error) {
+            alert('❌ ' + error.message);
+            return;
+        } finally {
+            if (boton) boton.disabled = false;
+        }
+
+        alert(this.editingId ? '✅ Usuario actualizado exitosamente.' : '✅ ¡Usuario creado exitosamente!');
         this.renderTable();
         this.closeModal();
     }
 
-    toggleStatus(id) {
-        const userToToggle = this.model.getUserById(id);
-        const currentUser = JSON.parse(sessionStorage.getItem('innology_user'));
+    async toggleStatus(id) {
+        if (!this.model.getUserById(id)) return;
+        if (!confirm('¿Estás seguro de cambiar el estado de este usuario?')) return;
 
-        if (!userToToggle) return;
-
-        if (currentUser && userToToggle.id === currentUser.id && userToToggle.rol === 'Administrador') {
-            alert('⛔ No puedes desactivar tu propia cuenta de administrador.');
+        // Las protecciones (no desactivarte a ti mismo, no quedarte sin administradores) las aplica el servidor
+        try {
+            await this.model.toggleStatus(id);
+        } catch (error) {
+            alert('⛔ ' + error.message);
             return;
         }
-
-        if (userToToggle.rol === 'Administrador' && userToToggle.estado === 'Activo') {
-            const adminsActivos = this.model.getAllUsers().filter(u => u.rol === 'Administrador' && u.estado === 'Activo');
-            if (adminsActivos.length <= 1) {
-                alert('⛔ No puedes desactivar al último administrador activo del sistema. Debe haber al menos uno.');
-                return;
-            }
-        }
-
-        if (confirm('¿Estás seguro de cambiar el estado de este usuario?')) {
-            this.model.toggleStatus(id);
-            this.renderTable();
-        }
+        this.renderTable();
     }
 }
