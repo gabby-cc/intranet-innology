@@ -3,7 +3,7 @@ import { SeguimientoModel } from '../models/SeguimientoModel.js';
 import { DocumentoModel } from '../models/DocumentoModel.js';
 import { ReunionModel } from '../models/ReunionModel.js';
 import { AlianzaView } from '../views/AlianzaView.js';
-import { exportarExcel } from '../views/util.js';
+import { exportarCarteraConPlantilla, describirFiltros, fechaExcel } from '../views/util.js';
 
 const POR_PAGINA = 8;
 
@@ -82,24 +82,29 @@ export class AlianzaController {
     }
 
     /* ---------- Exportar (lo que se ve con los filtros aplicados) ---------- */
-    exportar() {
-        const filas = this.model.filtrar(this.view.obtenerFiltros()).map((c) => ({
-            'Número': c.numero_registro,
-            'Fecha': c.fecha,
-            'Empresa': c.empresa,
-            'Tipo': c.tipo || '',
-            'Contacto': c.contacto_nombre || '',
-            'Cargo': c.cargo || '',
-            'País': c.pais || '',
-            'Estado / región': c.estado_region || '',
-            'Sitio web': c.sitio_web || '',
-            'Red social': c.red_social || '',
-            'Estado comercial': c.status || '',
-            'Intento': c.intento || '',
-            'Observaciones': c.observaciones || '',
-        }));
+    // Usa "plantillas excel/Plantilla_Exportacion_Cartera_Alianzas.xlsx" (columnas B..K de la hoja Alianzas)
+    async exportar() {
+        const filas = this.model.filtrar(this.view.obtenerFiltros()).map((c) => [
+            c.numero_registro, fechaExcel(c.fecha), c.empresa, c.tipo || '', c.contacto_nombre || '',
+            c.cargo || '', c.pais || '', c.red_social || '', c.status || '', c.intento || '',
+        ]);
         if (filas.length === 0) { alert('No hay registros para exportar.'); return; }
-        exportarExcel('cartera_alianzas', filas, 'Alianzas');
+        const f = this.view.filtros;
+        try {
+            await exportarCarteraConPlantilla({
+                plantilla: 'Plantilla_Exportacion_Cartera_Alianzas.xlsx',
+                hoja: 'Alianzas',
+                nombreArchivo: 'Cartera_Alianzas',
+                filas,
+                alcance: describirFiltros('alianzas', [
+                    ['Búsqueda', f.texto], ['País', f.pais], ['Tipo', f.tipo], ['Estado', f.status],
+                    ['Intento', f.intento], ['Desde', f.desde], ['Hasta', f.hasta],
+                ]),
+            });
+        } catch (e) {
+            console.error('Error al exportar la cartera de alianzas:', e);
+            alert('No se pudo generar el Excel: ' + e.message);
+        }
     }
 
     /* ---------- Guardar (nueva o editar) ---------- */

@@ -93,6 +93,7 @@ export class NotificationController {
             rh:        ['doc', 'RH'],
             comercial: ['ticket', 'COM'],
             reporte:   ['doc', 'REP'],
+            noticia:   ['doc', 'NOT'],
         };
 
         this.list.innerHTML = avisos.map(n => {

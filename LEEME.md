@@ -12,6 +12,10 @@
      permisos de administrador.
    - `sql/007_notificaciones_recordatorios.sql` → **obligatorio**: columna `clave` para los recordatorios de
      reuniones y entrevistas (sin ella los recordatorios no se crean; lo demás sigue funcionando).
+   - `sql/008_noticias.sql` → **obligatorio**: módulo "Noticias" (se asigna a los roles que tienen Administración)
+     y tablas `noticias`, `noticia_modulos`, `noticia_roles` y `noticia_lecturas`.
+   - `sql/009_tickets_solicitante.sql` → **obligatorio**: columnas `tickets.solicitante_nombre` e
+     `id_empleado_solicitante` (el solicitante de un ticket nuevo es, por defecto, el usuario con sesión activa).
    - Ejecútalos desde phpMyAdmin (pestaña SQL o Importar) para que los acentos lleguen bien. Si usas la consola de
      MySQL, agrega `--default-character-set=utf8mb4`.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
@@ -124,6 +128,22 @@ datos actuales.
 
 «Próximos eventos» muestra las reuniones y, a quien tiene RH, las entrevistas. «Cumpleaños» sale de trainees y JCF
 (módulo RH). Ya no se guarda nada de esto en el navegador (`localStorage`).
+
+## Noticias
+
+- **En el Inicio** (`php/noticias/listar.php`, `detalle.php`): cada usuario ve solo las noticias **publicadas**,
+  **vigentes** (fecha de publicación ya cumplida y, si tiene, "visible hasta" sin vencer) y dirigidas a él, de la más
+  reciente a la más antigua. Borradores, programadas, vencidas y eliminadas no aparecen. Al abrir una se marca como
+  leída (`noticia_lecturas`); el filtro «Sin leer» usa eso.
+- **Destinatarios**: *General* (todos, incluidos clientes) o *por módulo y/o rol* (se pueden elegir varios). Un
+  empleado ve la noticia si tiene **alguno** de los módulos o roles elegidos; aunque coincida con varios, aparece una
+  sola vez. Los clientes solo ven las generales. Módulos y roles son los de las tablas `modulos` y `roles`.
+- **Gestión de Noticias** (menú Gestión de Soporte → `php/noticias/gestion.php`, `guardar.php`, `accion.php`): crear,
+  editar, guardar borrador, publicar, pasar a borrador y eliminar (baja lógica). Solo quien tenga el módulo
+  **Noticias**; `sql/008` se lo da a los roles con Administración. Para dárselo a otro rol o persona basta con
+  `roles_modulos` / `usuario_permisos`, igual que los demás módulos.
+- Imágenes .png/.jpg de hasta 5 MB en `storage/noticias/` (se sirven con `php/noticias/imagen.php`, que revisa
+  permisos). Cada movimiento avisa a Administración por notificación.
 
 ## Comercial
 

@@ -85,7 +85,7 @@ export class UserModel {
 
     /** Catálogos para los desplegables del formulario. */
     async obtenerCatalogos() {
-        return { modulos: estado.modulosErp, paises: estado.paises };
+        return { modulos: estado.modulosErp, paises: estado.paises, perfiles: estado.perfiles };
     }
 
     /* ---------- acciones (lanzan Error si el servidor las rechaza) ---------- */

@@ -67,7 +67,7 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
         }
         $filas = $c->query(
             "SELECT e.id_empleado, e.nombre, e.apellido_paterno, e.apellido_materno, e.correo, e.id_rol,
-                    r.nombre AS rol, e.estatus, e.fecha_creacion, {$colPerfil} AS perfil
+                    r.nombre AS rol, e.estatus, e.fecha_creacion, e.fecha_actualizacion, e.telefono, {$colPerfil} AS perfil
              FROM empleados e
              LEFT JOIN roles r ON r.id_rol = e.id_rol"
              . (count($cond) ? ' WHERE ' . implode(' AND ', $cond) : '')
@@ -107,6 +107,11 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
                 'paises'          => $paisesPorEmpleado[$id] ?? [],
                 'empresa'         => '',
                 'paisSolicitante' => '',
+                // Datos de contacto y fechas: solo para administración (el directorio general no los necesita)
+                'telefono'        => $completo ? (string)($f['telefono'] ?? '') : '',
+                'direccion'       => '',
+                'fechaCreacion'   => $completo ? (string)$f['fecha_creacion'] : '',
+                'fechaActualizacion' => $completo ? (string)($f['fecha_actualizacion'] ?? '') : '',
             ];
         }
     }
@@ -122,7 +127,8 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
             $cond[] = 'c.id_cliente = ' . (int)$soloId;
         }
         $filas = $c->query(
-            'SELECT c.id_cliente, c.nombre_empresa, c.nombre_contacto, c.correo, c.estatus, c.fecha_registro, '
+            'SELECT c.id_cliente, c.nombre_empresa, c.nombre_contacto, c.correo, c.estatus, c.fecha_registro,
+                    c.fecha_actualizacion, c.telefono, c.direccion, '
             . ($tienePais ? 'p.nombre' : 'NULL') . ' AS pais
              FROM clientes c'
              . ($tienePais ? ' LEFT JOIN cat_paises p ON p.id_pais = c.id_pais' : '')
@@ -147,6 +153,10 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
                 'paises'          => [],
                 'empresa'         => (string)$f['nombre_empresa'],
                 'paisSolicitante' => (string)($f['pais'] ?? ''),
+                'telefono'        => $completo ? (string)($f['telefono'] ?? '') : '',
+                'direccion'       => $completo ? (string)($f['direccion'] ?? '') : '',
+                'fechaCreacion'   => $completo ? (string)$f['fecha_registro'] : '',
+                'fechaActualizacion' => $completo ? (string)($f['fecha_actualizacion'] ?? '') : '',
             ];
         }
     }
@@ -187,16 +197,12 @@ function exigirQueQuedeAdmin(mysqli $c, int $idEmpleado): void
     }
 }
 
-/** Perfil, módulos del ERP y países que atiende un consultor. Se ignora lo que la base todavía no tenga (ver sql/004). */
-function guardarExtrasConsultor(mysqli $c, int $idEmpleado, string $perfil, array $modulos, array $paises): void
+/**
+ * Módulos del ERP y países que atiende un consultor. Se ignora lo que la base todavía no tenga (ver sql/004).
+ * El perfil profesional ya no se guarda aquí: ahora es un dato de todos los empleados (lo guarda guardar.php).
+ */
+function guardarExtrasConsultor(mysqli $c, int $idEmpleado, array $modulos, array $paises): void
 {
-    if (usrExisteColumna($c, 'empleados', 'perfil_profesional')) {
-        $valor = in_array($perfil, PERFILES_CONSULTOR, true) ? $perfil : null;
-        $st = $c->prepare('UPDATE empleados SET perfil_profesional = ? WHERE id_empleado = ?');
-        $st->bind_param('si', $valor, $idEmpleado);
-        $st->execute();
-    }
-
     if (usrExisteTabla($c, 'consultor_modulos_erp')) {
         $st = $c->prepare('DELETE FROM consultor_modulos_erp WHERE id_empleado = ?');
         $st->bind_param('i', $idEmpleado);

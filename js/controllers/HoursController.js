@@ -176,7 +176,7 @@ export class HoursController {
 
         try {
             
-            const response = await fetch('Plantilla_reporte_excel_tickets.xlsx'); 
+            const response = await fetch(`plantillas%20excel/Plantilla_reporte_excel_tickets.xlsx?v=${Date.now()}`);
             if (!response.ok) throw new Error("No se encontró la plantilla.");
             
             const arrayBuffer = await response.arrayBuffer();

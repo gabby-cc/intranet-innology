@@ -260,6 +260,22 @@ if (isset($errorConexion)) {
                     : 'Falta notificaciones_ticket.clave: los recordatorios de hoy/mañana no se crean. Ejecuta sql/007_notificaciones_recordatorios.sql.');
         }
 
+        $colsSolicitante = columnasFaltantes($conexion, 'tickets', ['solicitante_nombre', 'id_empleado_solicitante']);
+        if ($colsSolicitante !== null) {
+            anotar('Solicitante del ticket (sql/009)', $colsSolicitante === [] ? 'ok' : 'error',
+                $colsSolicitante === [] ? 'Columnas tickets.solicitante_nombre e id_empleado_solicitante listas.'
+                    : 'Faltan: tickets.' . implode(', tickets.', $colsSolicitante) . '. No se pueden crear tickets hasta ejecutar sql/009_tickets_solicitante.sql.');
+        }
+
+        $faltan008 = tablasFaltantes($conexion, ['noticias', 'noticia_modulos', 'noticia_roles', 'noticia_lecturas']);
+        $moduloNoticias = (int)$conexion->query("SELECT COUNT(*) FROM modulos WHERE nombre = 'Noticias'")->fetch_row()[0] > 0;
+        if (!$moduloNoticias) {
+            $faltan008[] = 'módulo "Noticias" en la tabla modulos';
+        }
+        anotar('Noticias del Inicio (sql/008)', count($faltan008) === 0 ? 'ok' : 'aviso',
+            count($faltan008) === 0 ? 'Tablas de noticias y módulo "Noticias" listos.'
+                : 'Faltan: ' . implode(', ', $faltan008) . '. Ejecuta sql/008_noticias.sql (sin esto el Inicio no muestra noticias).');
+
         $raizStorage = __DIR__ . '/../../storage';
         $escribible = is_dir($raizStorage) ? is_writable($raizStorage) : is_writable(dirname($raizStorage));
         anotar('Carpeta /storage (adjuntos y documentos)', $escribible ? 'ok' : 'error',

@@ -150,7 +150,7 @@ export class ReportController {
         const nombreArchivo = `Bitacora_${empresa.replace(/[^\wÁÉÍÓÚÑáéíóúñ-]+/g, '_')}_${periodo}_${anio}.xlsx`;
 
         try {
-            const response = await fetch(`Plantilla_Exportacion_Bitacora_Soporte.xlsx?v=${Date.now()}`);
+            const response = await fetch(`plantillas%20excel/Plantilla_Exportacion_Bitacora_Soporte.xlsx?v=${Date.now()}`);
             if (!response.ok) throw new Error('No se encontró la plantilla.');
 
             const workbook = new ExcelJS.Workbook();

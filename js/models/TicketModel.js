@@ -237,7 +237,9 @@ export class TicketModel {
                 modulo: extra.modulo,
                 sistema: extra.sistema,
                 ambiente: extra.ambiente,
-                empresa: extra.empresa
+                aNombreDeCliente: !!extra.aNombreDeCliente,
+                empresa: extra.empresa,
+                solicitante: extra.solicitante   // por defecto, el usuario con sesión activa
             }
         });
         const ticket = aTicketUI(data.ticket);

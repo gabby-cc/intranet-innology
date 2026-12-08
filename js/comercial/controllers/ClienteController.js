@@ -3,7 +3,7 @@ import { SeguimientoModel } from '../models/SeguimientoModel.js';
 import { DocumentoModel } from '../models/DocumentoModel.js';
 import { ReunionModel } from '../models/ReunionModel.js';
 import { ClienteView } from '../views/ClienteView.js';
-import { exportarExcel } from '../views/util.js';
+import { exportarCarteraConPlantilla, describirFiltros, fechaExcel } from '../views/util.js';
 
 const POR_PAGINA = 8;
 
@@ -82,26 +82,29 @@ export class ClienteController {
     }
 
     /* ---------- Exportar (lo que se ve con los filtros aplicados) ---------- */
-    exportar() {
-        const filas = this.model.filtrar(this.view.obtenerFiltros()).map((c) => ({
-            'Número': c.numero_registro,
-            'Fecha': c.fecha,
-            'Empresa': c.empresa,
-            'Giro': c.giro || '',
-            'Contacto': c.contacto_nombre || '',
-            'Cargo': c.cargo || '',
-            'País': c.pais || '',
-            'Estado / región': c.estado_region || '',
-            'Sitio web': c.sitio_web || '',
-            'Red social': c.red_social || '',
-            'ERP': c.erp || '',
-            'Versión ERP': c.version_erp || '',
-            'Estado comercial': c.status || '',
-            'Intento': c.intento || '',
-            'Observaciones': c.observaciones || '',
-        }));
+    // Usa "plantillas excel/Plantilla_Exportacion_Cartera_Clientes.xlsx" (columnas B..K de la hoja Clientes)
+    async exportar() {
+        const filas = this.model.filtrar(this.view.obtenerFiltros()).map((c) => [
+            c.numero_registro, fechaExcel(c.fecha), c.empresa, c.giro || '', c.contacto_nombre || '',
+            c.cargo || '', c.pais || '', c.erp || '', c.status || '', c.intento || '',
+        ]);
         if (filas.length === 0) { alert('No hay registros para exportar.'); return; }
-        exportarExcel('cartera_clientes', filas, 'Clientes');
+        const f = this.view.filtros;
+        try {
+            await exportarCarteraConPlantilla({
+                plantilla: 'Plantilla_Exportacion_Cartera_Clientes.xlsx',
+                hoja: 'Clientes',
+                nombreArchivo: 'Cartera_Clientes',
+                filas,
+                alcance: describirFiltros('clientes', [
+                    ['Búsqueda', f.texto], ['País', f.pais], ['Giro', f.giro], ['Estado', f.status],
+                    ['ERP', f.erp], ['Intento', f.intento], ['Desde', f.desde], ['Hasta', f.hasta],
+                ]),
+            });
+        } catch (e) {
+            console.error('Error al exportar la cartera de clientes:', e);
+            alert('No se pudo generar el Excel: ' + e.message);
+        }
     }
 
     /* ---------- Guardar (nueva o editar) ---------- */

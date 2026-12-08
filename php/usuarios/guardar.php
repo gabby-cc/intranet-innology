@@ -5,12 +5,21 @@ declare(strict_types=1);
  * POST /php/usuarios/guardar.php  (solo con el módulo Administración)
  *
  * Crea o edita un usuario. Con "id" (E-12 / C-5) edita; sin "id" crea.
- * Cuerpo (JSON): { id?, nombre, apellidoPaterno?, apellidoMaterno?, correo, password?, rol, estado,
- *                  perfil?, modulos?[], paises?[], empresa?, paisSolicitante? }
+ * El tipo decide la tabla y los campos:
  *
- *  - rol = "Solicitante" → se guarda en `clientes` (empresa obligatoria; el contacto es nombre + apellidos).
- *  - cualquier otro rol  → debe existir en la tabla `roles`; se guarda en `empleados`.
+ *   tipo = "empleado" → tabla `empleados`
+ *       { nombre, apellidoPaterno, apellidoMaterno?, correo, password, rol (de la tabla `roles`),
+ *         perfil?, telefono?, estado, modulos?[], paises?[] }      (módulos y países: solo roles con Tickets)
+ *
+ *   tipo = "cliente"  → tabla `clientes`
+ *       { empresa, contacto, correo, password, telefono?, direccion?, paisSolicitante?, estado }
+ *
+ * Las fechas no se envían: la de creación/registro la pone la base al insertar (DEFAULT CURRENT_TIMESTAMP)
+ * y la de actualización se pone aquí con NOW() en cada edición (y en estado.php al activar/desactivar).
+ * No se usa ON UPDATE en la base porque el login actualiza ultimo_login y eso no es "editar al usuario".
+ *
  * La contraseña se guarda con hash; al editar, si va vacía se conserva la actual.
+ * Compatibilidad: si no llega "tipo", se deduce del rol ("Solicitante" = cliente), como antes.
  */
 
 require_once __DIR__ . '/_usuarios.php';
@@ -18,6 +27,9 @@ require_once __DIR__ . '/_usuarios.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     responder(405, ['ok' => false, 'error' => 'Método no permitido.']);
 }
+
+const TELEFONO_MAX = 20;
+const PERFIL_MAX = 40;
 
 try {
     require_once __DIR__ . '/../conexion.php';
@@ -32,24 +44,17 @@ try {
 
     $idRaw = $txt('id');
     $editando = $idRaw !== '';
-    $nombre = $txt('nombre');
-    $paterno = $txt('apellidoPaterno');
-    $materno = $txt('apellidoMaterno');
+    $rolNombre = $txt('rol');
+    $tipo = in_array($txt('tipo'), ['empleado', 'cliente'], true)
+        ? $txt('tipo')
+        : ($rolNombre === ROL_CLIENTE ? 'cliente' : 'empleado');
+
     $correo = $txt('correo');
     $claveNueva = (string)($in['password'] ?? '');
-    $rolNombre = $txt('rol');
     $estadoTxt = $txt('estado') !== '' ? $txt('estado') : 'Activo';
-    $perfil = $txt('perfil');
-    $empresa = $txt('empresa');
-    $paisSolicitante = $txt('paisSolicitante');
+    $telefono = $txt('telefono');
 
-    /* ---------- Validaciones ---------- */
-    if ($nombre === '' || mb_strlen($nombre) > 100) {
-        throw new InvalidArgumentException('El nombre es obligatorio (máximo 100 caracteres).');
-    }
-    if (mb_strlen($paterno) > 100 || mb_strlen($materno) > 100) {
-        throw new InvalidArgumentException('Los apellidos no pueden pasar de 100 caracteres.');
-    }
+    /* ---------- Validaciones comunes ---------- */
     if (!filter_var($correo, FILTER_VALIDATE_EMAIL) || mb_strlen($correo) > 150) {
         throw new InvalidArgumentException('El correo no es válido.');
     }
@@ -62,19 +67,30 @@ try {
     if ($claveNueva !== '' && mb_strlen($claveNueva) < CLAVE_MINIMA) {
         throw new InvalidArgumentException('La contraseña debe tener al menos ' . CLAVE_MINIMA . ' caracteres.');
     }
+    if ($telefono !== '' && (mb_strlen($telefono) > TELEFONO_MAX || !preg_match('/^\+?[0-9 ()\-.]{7,}$/', $telefono))) {
+        throw new InvalidArgumentException('El teléfono no es válido (solo números, espacios, +, -, paréntesis; máximo ' . TELEFONO_MAX . ').');
+    }
     $estatus = $estadoTxt === 'Activo' ? 'activo' : 'inactivo';
+    $tel = $telefono !== '' ? $telefono : null;
 
-    $esCliente = $rolNombre === ROL_CLIENTE;
-    $tipo = $esCliente ? 'cliente' : 'empleado';
+    /* ---------- Validaciones por tipo ---------- */
     $idRol = null;
-
-    if ($esCliente) {
-        if ($empresa === '' || mb_strlen($empresa) > 150) {
-            throw new InvalidArgumentException('La empresa o cliente es obligatoria (máximo 150 caracteres).');
+    if ($tipo === 'empleado') {
+        $nombre = $txt('nombre');
+        $paterno = $txt('apellidoPaterno');
+        $materno = $txt('apellidoMaterno');
+        $perfil = $txt('perfil');
+        if ($nombre === '' || mb_strlen($nombre) > 100) {
+            throw new InvalidArgumentException('El nombre es obligatorio (máximo 100 caracteres).');
         }
-    } else {
-        if ($paterno === '') {
-            throw new InvalidArgumentException('El apellido paterno es obligatorio.');
+        if ($paterno === '' || mb_strlen($paterno) > 100) {
+            throw new InvalidArgumentException('El apellido paterno es obligatorio (máximo 100 caracteres).');
+        }
+        if (mb_strlen($materno) > 100) {
+            throw new InvalidArgumentException('El apellido materno no puede pasar de 100 caracteres.');
+        }
+        if (mb_strlen($perfil) > PERFIL_MAX) {
+            throw new InvalidArgumentException('El perfil profesional admite máximo ' . PERFIL_MAX . ' caracteres.');
         }
         $st = $conexion->prepare('SELECT id_rol FROM roles WHERE nombre = ? LIMIT 1');
         $st->bind_param('s', $rolNombre);
@@ -84,6 +100,32 @@ try {
             throw new InvalidArgumentException('Selecciona un rol válido.');
         }
         $idRol = (int)$fila['id_rol'];
+    } else {
+        $empresa = $txt('empresa');
+        // "contacto" es el campo nuevo; "nombre" se acepta por compatibilidad con la versión anterior
+        $contacto = $txt('contacto') !== '' ? $txt('contacto') : $txt('nombre');
+        $direccion = $txt('direccion');
+        $paisSolicitante = $txt('paisSolicitante');
+        if ($empresa === '' || mb_strlen($empresa) > 150) {
+            throw new InvalidArgumentException('El nombre de la empresa es obligatorio (máximo 150 caracteres).');
+        }
+        if ($contacto === '' || mb_strlen($contacto) > 150) {
+            throw new InvalidArgumentException('El nombre del contacto es obligatorio (máximo 150 caracteres).');
+        }
+        if (mb_strlen($direccion) > 1000) {
+            throw new InvalidArgumentException('La dirección es demasiado larga (máximo 1000 caracteres).');
+        }
+        $idPais = null;
+        if ($paisSolicitante !== '') {
+            $st = $conexion->prepare('SELECT id_pais FROM cat_paises WHERE nombre = ? LIMIT 1');
+            $st->bind_param('s', $paisSolicitante);
+            $st->execute();
+            $fila = $st->get_result()->fetch_assoc();
+            if (!$fila) {
+                throw new InvalidArgumentException('Selecciona un país de la lista.');
+            }
+            $idPais = (int)$fila['id_pais'];
+        }
     }
 
     $idReg = null;
@@ -128,21 +170,24 @@ try {
     try {
         if ($tipo === 'empleado') {
             $mat = $materno !== '' ? $materno : null;
+            $perf = $perfil !== '' ? $perfil : null;
 
             if (!$editando) {
+                // fecha_creacion: la pone la base (DEFAULT CURRENT_TIMESTAMP)
                 $hash = password_hash($claveNueva, PASSWORD_BCRYPT);
                 $st = $conexion->prepare(
-                    'INSERT INTO empleados (nombre, apellido_paterno, apellido_materno, correo, password, id_rol, estatus, fecha_creacion)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())'
+                    'INSERT INTO empleados (nombre, apellido_paterno, apellido_materno, correo, password, id_rol,
+                                            perfil_profesional, telefono, estatus)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
-                $st->bind_param('sssssis', $nombre, $paterno, $mat, $correo, $hash, $idRol, $estatus);
+                $st->bind_param('sssssisss', $nombre, $paterno, $mat, $correo, $hash, $idRol, $perf, $tel, $estatus);
                 $st->execute();
                 $idReg = (int)$conexion->insert_id;
             } else {
                 $sql = 'UPDATE empleados SET nombre = ?, apellido_paterno = ?, apellido_materno = ?, correo = ?, id_rol = ?,
-                               estatus = ?, fecha_actualizacion = NOW()';
-                $tipos = 'ssssis';
-                $params = [$nombre, $paterno, $mat, $correo, $idRol, $estatus];
+                               perfil_profesional = ?, telefono = ?, estatus = ?, fecha_actualizacion = NOW()';
+                $tipos = 'ssssisss';
+                $params = [$nombre, $paterno, $mat, $correo, $idRol, $perf, $tel, $estatus];
                 if ($claveNueva !== '') {
                     $sql .= ', password = ?';
                     $tipos .= 's';
@@ -156,24 +201,31 @@ try {
                 $st->execute();
             }
 
-            guardarExtrasConsultor($conexion, $idReg, $perfil, $lista('modulos'), $lista('paises'));
+            // Módulos del ERP y países: solo para los roles que atienden tickets; a los demás se les limpian
+            $atiendeTickets = (int)$conexion->query(
+                'SELECT COUNT(*) FROM roles_modulos rm INNER JOIN modulos m ON m.id_modulo = rm.id_modulo
+                 WHERE rm.id_rol = ' . (int)$idRol . " AND m.nombre = '" . $conexion->real_escape_string(MOD_TICKETS) . "'"
+            )->fetch_row()[0] > 0;
+            guardarExtrasConsultor($conexion, $idReg, $atiendeTickets ? $lista('modulos') : [], $atiendeTickets ? $lista('paises') : []);
 
         } else {
-            $contacto = nombreEmpleado($nombre, $paterno, $materno);
+            $dir = $direccion !== '' ? $direccion : null;
 
             if (!$editando) {
+                // fecha_registro: la pone la base (DEFAULT CURRENT_TIMESTAMP)
                 $hash = password_hash($claveNueva, PASSWORD_BCRYPT);
                 $st = $conexion->prepare(
-                    'INSERT INTO clientes (nombre_empresa, nombre_contacto, correo, password, estatus, fecha_registro)
-                     VALUES (?, ?, ?, ?, ?, NOW())'
+                    'INSERT INTO clientes (nombre_empresa, nombre_contacto, correo, password, telefono, direccion, id_pais, estatus)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
                 );
-                $st->bind_param('sssss', $empresa, $contacto, $correo, $hash, $estatus);
+                $st->bind_param('ssssssis', $empresa, $contacto, $correo, $hash, $tel, $dir, $idPais, $estatus);
                 $st->execute();
                 $idReg = (int)$conexion->insert_id;
             } else {
-                $sql = 'UPDATE clientes SET nombre_empresa = ?, nombre_contacto = ?, correo = ?, estatus = ?, fecha_actualizacion = NOW()';
-                $tipos = 'ssss';
-                $params = [$empresa, $contacto, $correo, $estatus];
+                $sql = 'UPDATE clientes SET nombre_empresa = ?, nombre_contacto = ?, correo = ?, telefono = ?, direccion = ?,
+                               id_pais = ?, estatus = ?, fecha_actualizacion = NOW()';
+                $tipos = 'sssssis';
+                $params = [$empresa, $contacto, $correo, $tel, $dir, $idPais, $estatus];
                 if ($claveNueva !== '') {
                     $sql .= ', password = ?';
                     $tipos .= 's';
@@ -184,17 +236,6 @@ try {
                 $params[] = $idReg;
                 $st = $conexion->prepare($sql);
                 $st->bind_param($tipos, ...$params);
-                $st->execute();
-            }
-
-            if (usrExisteColumna($conexion, 'clientes', 'id_pais')) {
-                if ($paisSolicitante !== '') {
-                    $st = $conexion->prepare('UPDATE clientes SET id_pais = (SELECT id_pais FROM cat_paises WHERE nombre = ? LIMIT 1) WHERE id_cliente = ?');
-                    $st->bind_param('si', $paisSolicitante, $idReg);
-                } else {
-                    $st = $conexion->prepare('UPDATE clientes SET id_pais = NULL WHERE id_cliente = ?');
-                    $st->bind_param('i', $idReg);
-                }
                 $st->execute();
             }
         }

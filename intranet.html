@@ -47,7 +47,11 @@
                         <li class="menu-item" data-target="view-reportes">
                             <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14H7v-7h3v7zm4 0h-3v-4h3v4zm4 0h-3V7h3v10z"/></svg>
                             Reportes Mensuales
-                        </li> 
+                        </li>
+                        <li class="menu-item" data-target="view-noticias" style="display: none;">
+                            <svg viewBox="0 0 24 24"><path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM4 19V5h16v14H4zm2-12h8v6H6V7zm10 0h2v2h-2V7zm0 4h2v2h-2v-2zM6 15h12v2H6v-2z"/></svg>
+                            Gestión de Noticias
+                        </li>
                         <li style="height: 1px; background: #E5E7EB; margin: 8px 15px;"></li>
                         <li class="menu-item" data-target="view-documentos">
                             <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
@@ -170,8 +174,13 @@
             </div>
             <div class="dashboard-grid">
                 <div class="col-left">
-                    <div class="card news-card"><div class="news-meta"><span class="badge-light">Clientes</span><span>20 oct 2026, Soporte Innology</span></div><h3>Nuevo portal de tickets: así darás seguimiento a tus solicitudes</h3><p>Desde ahora puedes crear tickets, consultar su estado y descargar los documentos que tu consultor comparta contigo.</p><a href="#" class="link-red">Leer noticia</a></div>
-                    <div class="filter-pills"><button class="pill active">Todas</button><button class="pill">Clientes</button><button class="pill">Avisos</button><button class="pill">Proyectos</button></div>
+                    <!-- NOTICIAS: salen de la base (php/noticias/listar.php), según los módulos y el rol de quien inició sesión -->
+                    <div id="noticias-destacada"><div class="card news-card"><p style="margin: 0;">Cargando noticias…</p></div></div>
+                    <div class="filter-pills" id="noticias-filtros">
+                        <button type="button" class="pill active" data-filtro="todas">Todas</button>
+                        <button type="button" class="pill" data-filtro="nuevas">Sin leer</button>
+                    </div>
+                    <div id="noticias-lista" class="noticias-lista"></div>
                 </div>
                 <div class="col-right">
                     <div class="card quick-access"><h3>Accesos rápidos</h3>
@@ -278,10 +287,23 @@
                                 <select id="new-ticket-country" class="form-control"><option value="">Sin especificar</option></select>
                             </div>
                         </div>
+                        <!-- Solo Administración: el ticket puede ser propio (Innology) o a nombre de un cliente -->
+                        <div class="form-group" id="grupo-ticket-a-nombre" hidden>
+                            <label>¿A nombre de quién es el ticket?</label>
+                            <div class="user-tipo-selector">
+                                <label class="user-tipo-opcion"><input type="radio" name="ticket-a-nombre" value="propio" checked> <span><strong>A mi nombre</strong> · Innology Services</span></label>
+                                <label class="user-tipo-opcion"><input type="radio" name="ticket-a-nombre" value="cliente"> <span><strong>A nombre de un cliente</strong> · elige la empresa</span></label>
+                            </div>
+                        </div>
                         <div class="form-row">
                             <div class="form-group">
-                                <label>Empresa</label>
-                                <input type="text" id="new-ticket-empresa" class="form-control" placeholder="Ej: Innology Services, Grupo Atlas, etc.">
+                                <label for="new-ticket-solicitante">Solicitante</label>
+                                <input type="text" id="new-ticket-solicitante" class="form-control" maxlength="150" placeholder="Nombre de quien solicita">
+                            </div>
+                            <div class="form-group">
+                                <label for="new-ticket-empresa">Empresa</label>
+                                <input type="text" id="new-ticket-empresa" class="form-control" list="lista-empresas-clientes" placeholder="Empresa del cliente, tal como está registrada">
+                                <datalist id="lista-empresas-clientes"></datalist>
                             </div>
                         </div>
                         <div id="conditional-fields" style="background: #F9FAFB; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #E5E7EB; ">
@@ -670,114 +692,129 @@
                         <button class="modal-close" id="btn-cerrar-modal-user">✕</button>
                     </div>
                     <div class="modal-body">
-                        <form id="user-form">
+                        <form id="user-form" novalidate>
                             <input type="hidden" id="user-id">
-                            <div class="form-row">
+
+                            <!-- Tipo de usuario: decide la tabla (empleados / clientes) y los campos -->
+                            <div class="form-group">
+                                <label>Tipo de usuario *</label>
+                                <div class="user-tipo-selector">
+                                    <label class="user-tipo-opcion"><input type="radio" name="user-tipo" value="empleado" checked> <span><strong>Empleado</strong> · personal de Innology</span></label>
+                                    <label class="user-tipo-opcion"><input type="radio" name="user-tipo" value="cliente"> <span><strong>Cliente</strong> · empresa que solicita soporte</span></label>
+                                </div>
+                                <small id="user-tipo-aviso" class="user-ayuda" hidden>El tipo no se puede cambiar al editar: crea un usuario nuevo.</small>
+                            </div>
+
+                            <!-- ===== EMPLEADO (tabla empleados) ===== -->
+                            <div id="empleado-fields">
                                 <div class="form-group">
-                                    <label>Nombre(s) *</label>
-                                    <input type="text" id="user-name" class="form-control" required>
+                                    <label for="user-name">Nombre(s) *</label>
+                                    <input type="text" id="user-name" class="form-control" maxlength="100">
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="user-apellido-paterno">Apellido paterno *</label>
+                                        <input type="text" id="user-apellido-paterno" class="form-control" maxlength="100">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="user-apellido-materno">Apellido materno</label>
+                                        <input type="text" id="user-apellido-materno" class="form-control" maxlength="100">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="user-rol">Rol *</label>
+                                        <select id="user-rol" class="form-control"><option value="" disabled selected>Selecciona un rol...</option></select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="user-perfil">Perfil profesional</label>
+                                        <input type="text" id="user-perfil" class="form-control" maxlength="40" list="lista-perfiles" placeholder="Ej. Técnico, Funcional, Reclutador...">
+                                        <datalist id="lista-perfiles"></datalist>
+                                    </div>
                                 </div>
                                 <div class="form-group">
-                                    <label>Correo electrónico *</label>
-                                    <input type="email" id="user-email" class="form-control" required placeholder="usuario@innology.com">
+                                    <label for="user-telefono-empleado">Teléfono</label>
+                                    <input type="tel" id="user-telefono-empleado" class="form-control" maxlength="20" placeholder="Ej. +52 55 1234 5678">
+                                </div>
+                                <!-- Solo para roles que atienden tickets -->
+                                <div id="consultant-fields" style="display: none; background: #F9FAFB; padding: 15px; border-radius: 8px; border: 1px solid #E5E7EB; margin-bottom: 20px;">
+                                    <p class="user-ayuda" style="margin: 0 0 10px;">Este rol atiende tickets: indica qué módulos del ERP y qué países atiende.</p>
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label>Módulos que atiende</label>
+                                            <div class="dropdown-check-list" id="dropdown-modulos">
+                                                <span class="anchor">Seleccionar módulos...</span>
+                                                <ul class="items"></ul>
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label>Países que atiende</label>
+                                            <div class="dropdown-check-list" id="dropdown-paises">
+                                                <span class="anchor">Seleccionar países...</span>
+                                                <ul class="items"></ul>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label>Apellido paterno</label>
-                                    <input type="text" id="user-apellido-paterno" class="form-control" placeholder="Obligatorio para el personal">
+
+                            <!-- ===== CLIENTE (tabla clientes) ===== -->
+                            <div id="cliente-fields" style="display: none;">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="user-empresa">Nombre de la empresa *</label>
+                                        <input type="text" id="user-empresa" class="form-control" maxlength="150" placeholder="Ej. Comercializadora del Norte">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="user-contacto">Nombre del contacto *</label>
+                                        <input type="text" id="user-contacto" class="form-control" maxlength="150" placeholder="Persona que usará la cuenta">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="user-telefono-cliente">Teléfono</label>
+                                        <input type="tel" id="user-telefono-cliente" class="form-control" maxlength="20" placeholder="Ej. +52 55 1234 5678">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="user-pais-solicitante">País</label>
+                                        <select id="user-pais-solicitante" class="form-control"><option value="">Sin especificar</option></select>
+                                    </div>
                                 </div>
                                 <div class="form-group">
-                                    <label>Apellido materno</label>
-                                    <input type="text" id="user-apellido-materno" class="form-control">
+                                    <label for="user-direccion">Dirección</label>
+                                    <textarea id="user-direccion" class="form-control" rows="2" maxlength="1000" placeholder="Calle, número, colonia, ciudad, C.P."></textarea>
                                 </div>
                             </div>
+
+                            <!-- ===== Comunes ===== -->
                             <div class="form-row">
                                 <div class="form-group">
-                                    <label>Contraseña *</label>
-                                    <input type="password" id="user-password" class="form-control" required>
+                                    <label for="user-email">Correo electrónico *</label>
+                                    <input type="email" id="user-email" class="form-control" maxlength="150" placeholder="usuario@empresa.com">
                                 </div>
                                 <div class="form-group">
-                                    <label>Confirmar contraseña *</label>
-                                    <input type="password" id="user-password-confirm" class="form-control" required>
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label>Rol *</label>
-                                    <select id="user-rol" class="form-control" required><option value="" disabled selected>Selecciona un rol...</option></select>
-                                </div>
-                                <div class="form-group">
-                                    <label>Estado *</label>
-                                    <select id="user-estado" class="form-control" required>
+                                    <label for="user-estado">Estatus *</label>
+                                    <select id="user-estado" class="form-control">
                                         <option value="Activo" selected>Activo</option>
                                         <option value="Inactivo">Inactivo</option>
                                     </select>
                                 </div>
                             </div>
-                            <div id="consultant-fields" style="display: none; background: #F9FAFB; padding: 15px; border-radius: 8px; border: 1px solid #E5E7EB; margin-bottom: 20px;">
+                            <div class="form-row">
                                 <div class="form-group">
-                                    <label>Perfil profesional *</label>
-                                    <select id="user-perfil" class="form-control">
-                                        <option value="Técnico">Técnico</option>
-                                        <option value="Funcional">Funcional</option>
-                                        <option value="PM">PM</option>
-                                        <option value="Arquitecto de soluciones">Arquitecto de soluciones</option>
-                                    </select>
+                                    <label for="user-password" id="label-user-password">Contraseña *</label>
+                                    <input type="password" id="user-password" class="form-control" autocomplete="new-password">
                                 </div>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label>Módulos que atiende</label>
-                                        <div class="dropdown-check-list" id="dropdown-modulos">
-                                            <span class="anchor">Seleccionar módulos...</span>
-                                            <ul class="items">
-                                                <li><label><input type="checkbox" value="Todos" class="check-todos"> <strong>Todos</strong></label></li>
-                                                <li><label><input type="checkbox" value="Ventas"> Ventas</label></li>
-                                                <li><label><input type="checkbox" value="Compras"> Compras</label></li>
-                                                <li><label><input type="checkbox" value="Contabilidad"> Contabilidad</label></li>
-                                                <li><label><input type="checkbox" value="Inventario"> Inventario</label></li>
-                                            </ul>
-                                        </div>
-                                    </div>
-                                    <div class="form-group">
-                                        <label>Países que atiende</label>
-                                        <div class="dropdown-check-list" id="dropdown-paises">
-                                            <span class="anchor">Seleccionar países...</span>
-                                            <ul class="items">
-                                                <li><label><input type="checkbox" value="Todos" class="check-todos"> <strong>Todos</strong></label></li>
-                                                <li><label><input type="checkbox" value="México"> México</label></li>
-                                                <li><label><input type="checkbox" value="Colombia"> Colombia</label></li>
-                                                <li><label><input type="checkbox" value="España"> España</label></li>
-                                                <li><label><input type="checkbox" value="Ecuador"> Ecuador</label></li>
-                                                <li><label><input type="checkbox" value="Perú"> Perú</label></li>
-                                                <li><label><input type="checkbox" value="Chile"> Chile</label></li>
-                                                <li><label><input type="checkbox" value="Argentina"> Argentina</label></li>
-                                                <li><label><input type="checkbox" value="Global"> Global</label></li>
-                                            </ul>
-                                        </div>
-                                    </div>
+                                <div class="form-group">
+                                    <label for="user-password-confirm" id="label-user-password-confirm">Confirmar contraseña *</label>
+                                    <input type="password" id="user-password-confirm" class="form-control" autocomplete="new-password">
                                 </div>
                             </div>
-                            <div id="solicitante-fields" style="display: none; background: #F9FAFB; padding: 15px; border-radius: 8px; border: 1px solid #E5E7EB; margin-bottom: 20px;">
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label>Empresa o cliente</label>
-                                        <input type="text" id="user-empresa" class="form-control" placeholder="Ej: Innology Services">
-                                    </div>
-                                    <div class="form-group">
-                                        <label>País</label>
-                                        <select id="user-pais-solicitante" class="form-control">
-                                            <option value="México">México</option>
-                                            <option value="Colombia">Colombia</option>
-                                            <option value="España">España</option>
-                                            <option value="Ecuador">Ecuador</option>
-                                            <option value="Perú">Perú</option>
-                                            <option value="Chile">Chile</option>
-                                            <option value="Argentina">Argentina</option>
-                                            <option value="Global">Global</option>
-                                        </select>
-                                    </div>
-                                </div>
+
+                            <!-- Fechas: las genera el sistema; solo se muestran al editar -->
+                            <div id="user-fechas" class="user-fechas" hidden>
+                                <span>Fecha de creación: <strong id="user-fecha-creacion">-</strong></span>
+                                <span>Última actualización: <strong id="user-fecha-actualizacion">-</strong></span>
                             </div>
                         </form>
                     </div>
@@ -1363,6 +1400,130 @@
                 </table>
             </div>
         </section>
+
+        <!-- =========================================
+             GESTIÓN DE NOTICIAS (solo con el módulo Noticias). Las noticias se ven en el Inicio.
+             ========================================= -->
+        <section id="view-noticias" class="view-section">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px; gap: 15px; flex-wrap: wrap;">
+                <div>
+                    <h1 class="page-title">Gestión de Noticias</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">Crea, publica y administra las noticias que cada equipo ve en el Inicio.</p>
+                </div>
+                <button type="button" class="btn-primary" id="btn-nueva-noticia" style="width: auto; padding: 10px 20px;">+ Nueva noticia</button>
+            </div>
+
+            <div class="tickets-summary-grid">
+                <div class="summary-card"><h2 id="noticias-total-publicadas">0</h2><p>Publicadas</p></div>
+                <div class="summary-card" style="border-top-color: #3B82F6;"><h2 id="noticias-total-programadas">0</h2><p>Programadas</p></div>
+                <div class="summary-card" style="border-top-color: #F59E0B;"><h2 id="noticias-total-borradores">0</h2><p>Borradores</p></div>
+                <div class="summary-card" style="border-top-color: #6B7280;"><h2 id="noticias-total-vencidas">0</h2><p>Vencidas</p></div>
+            </div>
+
+            <div class="table-container">
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filtro-noticia-texto" class="filter-input" placeholder="Buscar por título o descripción">
+                    <select id="filtro-noticia-estado" class="filter-select" style="width: 190px;">
+                        <option value="todos">Todos los estados</option>
+                        <option value="publicada">Publicadas</option>
+                        <option value="programada">Programadas</option>
+                        <option value="borrador">Borradores</option>
+                        <option value="vencida">Vencidas</option>
+                    </select>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="tickets-table" style="min-width: 900px;">
+                        <thead><tr><th>Noticia</th><th>Destinatarios</th><th>Publicación</th><th>Estado</th><th>Lecturas</th><th>Acciones</th></tr></thead>
+                        <tbody id="noticias-tbody"><tr><td colspan="6" style="text-align:center; padding: 30px; color: #9CA3AF;">Cargando…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- MODAL: NUEVA / EDITAR NOTICIA -->
+        <div class="modal-overlay" id="noticia-form-modal">
+            <div class="modal-content" style="max-width: 760px; max-height: 92vh;">
+                <div class="modal-header">
+                    <h2 id="noticia-form-titulo">Nueva noticia</h2>
+                    <button type="button" class="modal-close" id="btn-cerrar-noticia-form">✕</button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="noticia-id">
+                    <div class="form-group">
+                        <label for="noticia-titulo">Título *</label>
+                        <input type="text" id="noticia-titulo" class="form-control" maxlength="200" placeholder="Ej. Nuevo portal de tickets">
+                    </div>
+                    <div class="form-group">
+                        <label for="noticia-descripcion">Descripción (resumen que se ve en el Inicio) *</label>
+                        <textarea id="noticia-descripcion" class="form-control" rows="2" maxlength="500" placeholder="Una o dos líneas que inviten a leer la noticia"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="noticia-contenido">Contenido *</label>
+                        <textarea id="noticia-contenido" class="form-control" rows="7" maxlength="20000" placeholder="Texto completo de la noticia"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="noticia-imagen">Imagen (opcional · .png o .jpg, máximo 5 MB)</label>
+                        <div class="noticia-imagen-editor">
+                            <img id="noticia-imagen-preview" alt="Vista previa de la imagen" hidden>
+                            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                                <input type="file" id="noticia-imagen" accept=".png,.jpg,.jpeg,image/png,image/jpeg" class="form-control" style="padding: 8px; flex: 1;">
+                                <button type="button" class="btn-secondary" id="btn-quitar-imagen-noticia" hidden>Quitar imagen</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="noticia-fecha-publicacion">Fecha de publicación *</label>
+                            <input type="datetime-local" id="noticia-fecha-publicacion" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="noticia-fecha-expiracion">Visible hasta (opcional)</label>
+                            <input type="datetime-local" id="noticia-fecha-expiracion" class="form-control">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Destinatarios *</label>
+                        <div class="noticia-audiencia">
+                            <label class="noticia-opcion"><input type="radio" name="noticia-audiencia" value="general" checked> <span><strong>General</strong> · la ven todos los usuarios</span></label>
+                            <label class="noticia-opcion"><input type="radio" name="noticia-audiencia" value="especifica"> <span><strong>Por módulo o rol</strong> · solo quien tenga alguno de los elegidos</span></label>
+                        </div>
+                        <div id="noticia-destinatarios" class="noticia-destinatarios" hidden>
+                            <div>
+                                <p class="noticia-destinatarios-titulo">Módulos</p>
+                                <div id="noticia-modulos" class="noticia-checks"></div>
+                            </div>
+                            <div>
+                                <p class="noticia-destinatarios-titulo">Roles</p>
+                                <div id="noticia-roles" class="noticia-checks"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="flex-wrap: wrap;">
+                    <button type="button" class="btn-secondary" id="btn-cancelar-noticia-form" style="margin-right: auto;">Cancelar</button>
+                    <button type="button" class="btn-secondary" id="btn-guardar-borrador-noticia">Guardar borrador</button>
+                    <button type="button" class="btn-primary" id="btn-publicar-noticia" style="width: auto;">Publicar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: LEER NOTICIA COMPLETA (Inicio y vista previa de la administración) -->
+        <div class="modal-overlay" id="noticia-modal">
+            <div class="modal-content" style="max-width: 760px; max-height: 92vh;">
+                <div class="modal-header">
+                    <div class="news-meta" id="noticia-modal-meta"></div>
+                    <button type="button" class="modal-close" id="btn-cerrar-noticia">✕</button>
+                </div>
+                <div class="modal-body">
+                    <img id="noticia-modal-imagen" class="noticia-modal-imagen" alt="" hidden>
+                    <h2 id="noticia-modal-titulo" class="noticia-modal-titulo"></h2>
+                    <p id="noticia-modal-descripcion" class="noticia-modal-descripcion"></p>
+                    <div id="noticia-modal-contenido" class="noticia-modal-contenido"></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn-primary" id="btn-cerrar-noticia-2" style="width: auto;">Cerrar</button></div>
+            </div>
+        </div>
 
         <!-- =========================================
              MÓDULO COMERCIAL (solo con el módulo Comercial). Pantallas y modales tomados de intranet-comercial.html

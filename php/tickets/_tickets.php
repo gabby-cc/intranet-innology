@@ -53,8 +53,11 @@ function ticketParaFrontend(array $f): array
         'sistema'            => (string)($f['sistema'] ?? ''),
         'ambiente'           => (string)($f['ambiente'] ?? ''),
         'modulo'             => (string)($f['modulo'] ?? ''),
-        'solicitante'        => (string)$f['nombre_contacto'],
-        'empresa'            => (string)$f['nombre_empresa'],
+        // Quien pidió el ticket (sql/009); los tickets anteriores no lo tienen y muestran al contacto del cliente
+        'solicitante'        => trim((string)($f['solicitante_nombre'] ?? '')) !== '' ? (string)$f['solicitante_nombre'] : (string)($f['nombre_contacto'] ?? ''),
+        // Ticket interno (sin cliente, sql/009): la empresa es Innology
+        'empresa'            => $f['nombre_empresa'] !== null ? (string)$f['nombre_empresa'] : EMPRESA_INNOLOGY,
+        'interno'            => $f['nombre_empresa'] === null,
         'responsable'        => $sinAsignar ? 'Sin asignar' : $responsable,
         'idResponsable'      => $sinAsignar ? null : (int)$f['id_responsable'],
         'fechaCreacion'      => (string)$f['fecha_creacion'],
@@ -123,17 +126,18 @@ function consultarTickets(mysqli $c, array $usuario, ?int $idTicket = null): arr
         $params[] = $idTicket;
     }
 
+    // LEFT JOIN con clientes: los tickets internos (sql/009) no tienen cliente
     $sql = 'SELECT t.id_ticket, t.folio, t.titulo, t.descripcion_breve AS descripcion, t.sistema, t.ambiente,
                    t.modulo_afectado AS modulo, t.fecha_creacion, t.fecha_actualizacion, t.fecha_cierre,
                    e.nombre AS estado, e.es_final, p.nombre AS prioridad, tt.nombre AS tipo, pa.nombre AS pais,
-                   c.nombre_empresa, c.nombre_contacto,
+                   c.nombre_empresa, c.nombre_contacto, t.solicitante_nombre,
                    emp.id_empleado AS id_responsable, emp.nombre AS cons_nombre,
                    emp.apellido_paterno AS cons_ap, emp.apellido_materno AS cons_am
             FROM tickets t
             INNER JOIN cat_estados_ticket e ON e.id_estado_ticket = t.id_estado_ticket
             INNER JOIN cat_prioridades_ticket p ON p.id_prioridad = t.id_prioridad
             INNER JOIN cat_tipos_ticket tt ON tt.id_tipo_ticket = t.id_tipo_ticket
-            INNER JOIN clientes c ON c.id_cliente = t.id_cliente
+            LEFT JOIN clientes c ON c.id_cliente = t.id_cliente
             LEFT JOIN cat_paises pa ON pa.id_pais = t.id_pais
             LEFT JOIN empleados emp ON emp.id_empleado = t.id_consultor_actual'
          . (count($where) ? ' WHERE ' . implode(' AND ', $where) : '')

@@ -8,6 +8,7 @@ import { DocumentModel } from './models/DocumentModel.js';
 import { UserModel } from './models/UserModel.js';
 import { HoursController } from './controllers/HoursController.js';
 import { ReportController } from './controllers/ReportController.js';
+import { NoticiasInicio } from './noticias/NoticiasInicio.js';
 import { pedir, esc } from './servidor.js';
 
 /*
@@ -17,6 +18,7 @@ import { pedir, esc } from './servidor.js';
  *   reuniones         → php/reuniones/   notificaciones     → php/notificaciones/
  *   reportes          → php/reportes/    Recursos Humanos   → php/rh/
  *   Comercial         → php/comercial/  (se arranca desde js/comercial/main-comercial.js)
+ *   Noticias          → php/noticias/   (js/noticias/: Inicio para todos, gestión con el módulo Noticias)
  * En el navegador solo queda una copia del usuario en sessionStorage (para mostrar nombre y rol).
  */
 
@@ -46,6 +48,7 @@ if (!currentUser || currentUser.estado === 'Inactivo') {
 }
 
 window.currentUser = currentUser;
+let noticiasInicio = null;   // noticias del Inicio (se crea con los demás controladores)
 
 // Permisos: salen de la base de datos (roles_modulos y usuario_permisos). El código solo comprueba.
 const modulos = currentUser.modulos || [];
@@ -53,6 +56,7 @@ const tieneModulo = (nombre) => modulos.includes(nombre);
 const esAdminTier = tieneModulo('Administración');   // todos los tickets, usuarios, horas y reportes
 const tieneRH = tieneModulo('RH');                   // módulo de Recursos Humanos
 const tieneComercial = currentUser.tipo === 'empleado' && tieneModulo('Comercial');   // panel de Gestión Comercial
+const tieneNoticias = currentUser.tipo === 'empleado' && tieneModulo('Noticias');     // administrar las noticias del Inicio
 const nivelTickets = currentUser.nivel || null;      // 'admin' | 'consultor' | 'cliente' | null (sin acceso a tickets)
 // Id del usuario en el directorio de usuarios: "E-12" (empleado) o "C-5" (cliente)
 const miIdDirectorio = (currentUser.tipo === 'cliente' ? 'C-' : 'E-') + currentUser.id;
@@ -72,6 +76,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     if (menuReportes) {
         menuReportes.style.display = esAdminTier ? 'flex' : 'none';
     }
+
+    const menuNoticias = document.querySelector('.menu-item[data-target="view-noticias"]');
+    if (menuNoticias) menuNoticias.style.display = tieneNoticias ? 'flex' : 'none';
 
     // Menú según los módulos del usuario. Documentos y Calendario los ve todo el mundo.
     const seccionRH = document.getElementById('titulo-rh')?.closest('.menu-section');
@@ -127,6 +134,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         if ((targetId === 'view-tickets' || targetId === 'view-detalle-ticket') && !nivelTickets) {
             return;
         }
+        if (targetId === 'view-noticias' && !tieneNoticias) {
+            return;
+        }
 
         menuItems.forEach(i => i.classList.remove('active'));
         views.forEach(v => v.classList.remove('active'));
@@ -146,7 +156,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         // Al entrar a una pantalla se vuelve a consultar el servidor (otros usuarios pueden haber cambiado algo)
         if (targetId === 'view-tickets' && typeof window.recargarTickets === 'function') window.recargarTickets();
         if (targetId === 'view-calendario' && typeof window.recargarReuniones === 'function') window.recargarReuniones();
-        if (targetId === 'view-inicio' && typeof window.recargarInicio === 'function') window.recargarInicio();    }
+        if (targetId === 'view-inicio' && typeof window.recargarInicio === 'function') window.recargarInicio();
+        if (targetId === 'view-noticias' && typeof window.recargarGestionNoticias === 'function') window.recargarGestionNoticias();
+    }
     window.switchView = switchView;
 
     menuItems.forEach(item => {
@@ -200,6 +212,16 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
 
     // 3. Inicializar Controladores
     if (document.getElementById('view-inicio')) new DashboardController();
+    // Noticias del Inicio: las ve todo el mundo (el servidor filtra por destinatarios)
+    noticiasInicio = document.getElementById('noticias-destacada') ? new NoticiasInicio() : null;
+    if (tieneNoticias && document.getElementById('view-noticias')) {
+        import('./noticias/NoticiasAdmin.js')
+            .then(({ NoticiasAdmin }) => {
+                const admin = new NoticiasAdmin({ alCambiar: () => noticiasInicio?.cargar() });
+                window.recargarGestionNoticias = () => admin.cargar();
+            })
+            .catch(error => console.warn('⚠️ Gestión de noticias no cargada:', error));
+    }
     if (document.getElementById('view-documentos')) new DocumentController(documentModel);
     else documentModel.cargar().catch(error => console.warn('No se pudieron cargar los documentos:', error));
     new GlobalSearchController(ticketModel, documentModel, null, userRoleNormalized, currentUser.nombre);
@@ -535,6 +557,43 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     if (btnNuevoTicket && !puedeCrearTickets) btnNuevoTicket.style.display = 'none';
     if (btnQuickTicket && !puedeCrearTickets) btnQuickTicket.style.display = 'none';
 
+    // Clientes activos del directorio (Administración recibe la lista completa desde php/usuarios/listar.php)
+    function clientesActivos() {
+        return new UserModel().getAllUsers().filter(u => u.tipo === 'cliente' && u.estado === 'Activo' && u.empresa);
+    }
+
+    // ¿El admin registra el ticket a nombre de un cliente? ('propio' | 'cliente'); el cliente siempre es 'propio'
+    function ticketANombreDe() {
+        if (currentUser.tipo === 'cliente') return 'propio';
+        return document.querySelector('input[name="ticket-a-nombre"]:checked')?.value || 'propio';
+    }
+
+    // Llena y bloquea/desbloquea Solicitante y Empresa según a nombre de quién es el ticket
+    function aplicarANombreDe() {
+        const inputSolicitante = document.getElementById('new-ticket-solicitante');
+        const inputEmpresa = document.getElementById('new-ticket-empresa');
+        if (!inputSolicitante || !inputEmpresa) return;
+        const propio = ticketANombreDe() === 'propio';
+        inputSolicitante.value = propio ? (currentUser.nombre || '') : '';
+        inputEmpresa.value = propio ? (currentUser.empresa || '') : '';
+        inputSolicitante.readOnly = propio;
+        inputEmpresa.readOnly = propio;
+        inputSolicitante.placeholder = propio ? '' : 'Quién solicita (se llena con el contacto del cliente)';
+        inputEmpresa.placeholder = propio ? '' : 'Elige la empresa del cliente';
+        delete inputSolicitante.dataset.editado;
+    }
+
+    document.querySelectorAll('input[name="ticket-a-nombre"]').forEach(r => r.addEventListener('change', aplicarANombreDe));
+
+    // A nombre de un cliente: al elegir la empresa se propone su contacto como solicitante (se puede cambiar)
+    document.getElementById('new-ticket-solicitante')?.addEventListener('input', (e) => { e.target.dataset.editado = '1'; });
+    document.getElementById('new-ticket-empresa')?.addEventListener('input', (e) => {
+        const solicitante = document.getElementById('new-ticket-solicitante');
+        if (ticketANombreDe() !== 'cliente' || !solicitante || solicitante.dataset.editado) return;
+        const cliente = clientesActivos().find(u => u.empresa === e.target.value.trim());
+        solicitante.value = cliente ? cliente.nombre : '';
+    });
+
     function abrirModalTicket() {
         const modal = document.getElementById('ticket-modal');
         if (!modal || !puedeCrearTickets) return;
@@ -543,12 +602,18 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         archivosTemporales = [];
         renderFilePreview();
 
-        const inputEmpresa = document.getElementById('new-ticket-empresa');
-        if (inputEmpresa) {
-            // el cliente usa su empresa; el personal escribe la empresa del cliente
-            inputEmpresa.value = currentUser.tipo === 'cliente' ? (currentUser.empresa || '') : '';
-            inputEmpresa.readOnly = currentUser.tipo === 'cliente';
+        // Solicitante y empresa: por defecto, los del usuario con sesión activa.
+        //   cliente → los suyos, fijos · admin → los suyos (Innology) o, si elige "a nombre de un cliente", los del cliente
+        const grupoANombre = document.getElementById('grupo-ticket-a-nombre');
+        if (grupoANombre) grupoANombre.hidden = currentUser.tipo === 'cliente';
+        document.querySelectorAll('input[name="ticket-a-nombre"]').forEach(r => { r.checked = r.value === 'propio'; });
+        // Sugerencias de empresa: clientes activos registrados en Gestión de Usuarios
+        const listaEmpresas = document.getElementById('lista-empresas-clientes');
+        if (listaEmpresas && currentUser.tipo !== 'cliente') {
+            const empresas = [...new Set(clientesActivos().map(u => u.empresa))].sort((a, b) => a.localeCompare(b, 'es'));
+            listaEmpresas.innerHTML = empresas.map(e => `<option value="${esc(e)}">`).join('');
         }
+        aplicarANombreDe();
 
         document.getElementById('new-ticket-type').selectedIndex = 0;
         modal.classList.add('active');
@@ -580,9 +645,17 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 alert('Llena el asunto y la descripción');
                 return;
             }
-            if (currentUser.tipo !== 'cliente' && empresaTicket === '') {
-                alert('Escribe la empresa del cliente tal como está registrada.');
-                return;
+            const aNombreDeCliente = ticketANombreDe() === 'cliente';
+            const solicitanteTicket = document.getElementById('new-ticket-solicitante')?.value.trim() || '';
+            if (aNombreDeCliente) {
+                if (!clientesActivos().some(u => u.empresa === empresaTicket)) {
+                    alert('Elige la empresa del cliente de la lista (debe ser un cliente activo registrado).');
+                    return;
+                }
+                if (!solicitanteTicket) {
+                    alert('Escribe quién solicita el ticket.');
+                    return;
+                }
             }
 
             // Módulo, sistema y ambiente son datos opcionales del ticket
@@ -597,7 +670,10 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 modulo,
                 sistema,
                 ambiente,
-                empresa: empresaTicket || currentUser.empresa || ''
+                // El servidor vuelve a decidir: el cliente siempre usa sus datos y el ticket propio del admin los suyos
+                aNombreDeCliente,
+                empresa: aNombreDeCliente ? empresaTicket : (currentUser.empresa || ''),
+                solicitante: aNombreDeCliente ? solicitanteTicket : (currentUser.nombre || '')
             };
 
             btnSubmitTicket.disabled = true;   // evita crear el mismo ticket dos veces con un doble clic
@@ -776,6 +852,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
 
     // Al volver al inicio se refrescan los datos que cambian seguido
     window.recargarInicio = async () => {
+        noticiasInicio?.cargar();
         try { await cargarDatosRH(); } catch (e) { console.warn('No se pudieron cargar los datos de RH:', e); }
         await recargarReuniones();
         try { renderCumpleanos(); } catch (e) { console.error('Error en Cumpleaños:', e); }

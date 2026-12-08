@@ -24,7 +24,10 @@ export class UserController {
         const btnNew = document.getElementById('btn-nuevo-usuario');
         if (btnNew) btnNew.addEventListener('click', () => this.openModal());
 
-        // ✅ Escuchar cambio de rol para mostrar/ocultar secciones
+        // Tipo de usuario (empleado / cliente) y rol: muestran u ocultan los campos que corresponden
+        document.querySelectorAll('input[name="user-tipo"]').forEach(radio => {
+            radio.addEventListener('change', () => this.view.mostrarTipo(this.view.tipoSeleccionado()));
+        });
         const selectRol = document.getElementById('user-rol');
         if (selectRol) {
             selectRol.addEventListener('change', (e) => this.view.toggleRoleFields(e.target.value));
@@ -90,18 +93,20 @@ export class UserController {
             this.renderizarCheckboxes('dropdown-paises', catalogos.paises);
             this.llenarRoles();
             this.llenarPaisSolicitante(catalogos.paises);
+            // Perfiles sugeridos (se puede escribir otro): los de quienes atienden tickets
+            const lista = document.getElementById('lista-perfiles');
+            if (lista) lista.innerHTML = (catalogos.perfiles || []).map(p => `<option value="${String(p).replace(/"/g, '&quot;')}">`).join('');
         } catch (error) {
             console.error("Error al cargar catálogos:", error);
         }
     }
 
-    // Los roles salen de la tabla `roles` de la base de datos (se pueden crear roles nuevos sin tocar el código);
-    // "Solicitante" se agrega aparte porque identifica a los clientes.
+    // Los roles de los empleados salen de la tabla `roles` (se pueden crear roles nuevos sin tocar el código).
+    // Los clientes no tienen rol: se eligen con el tipo de usuario "Cliente".
     llenarRoles() {
-        const rolCliente = this.model.rolCliente();
-        const nombres = [...this.model.roles().map(r => r.nombre), rolCliente];
+        const nombres = this.model.roles().map(r => r.nombre);
 
-        // los roles que atienden tickets (módulo Tickets) llevan perfil, módulos y países
+        // los roles que atienden tickets (módulo Tickets) llevan módulos y países del ERP
         this.view.rolesConPerfil = new Set(this.model.rolesConPerfil());
 
         const selectRol = document.getElementById('user-rol');
@@ -110,11 +115,13 @@ export class UserController {
             nombres.forEach(nombre => selectRol.add(new Option(nombre, nombre)));
         }
 
+        // En el filtro de la tabla, los clientes aparecen como "Clientes" (su rol interno es "Solicitante")
         const filtroRol = document.getElementById('filter-user-role');
         if (filtroRol) {
             filtroRol.innerHTML = '';
             filtroRol.add(new Option('Todos los roles', 'Todos los roles'));
             nombres.forEach(nombre => filtroRol.add(new Option(nombre, nombre)));
+            filtroRol.add(new Option('Clientes', this.model.rolCliente()));
         }
     }
 
@@ -234,7 +241,8 @@ export class UserController {
             // 1. Filtro por Nombre o Correo
             const coincideTexto = filtroTexto === '' || 
                 user.nombre.toLowerCase().includes(filtroTexto) || 
-                (user.correo && user.correo.toLowerCase().includes(filtroTexto));
+                (user.correo && user.correo.toLowerCase().includes(filtroTexto)) ||
+                (user.empresa && user.empresa.toLowerCase().includes(filtroTexto));
 
             // 2. Filtro por Rol
             const coincideRol = filtroRol === 'Todos los roles' || user.rol === filtroRol;
@@ -260,7 +268,6 @@ export class UserController {
         } else {
             this.editingId = null;
             title.textContent = 'Nuevo Usuario';
-            this.view.toggleRoleFields('');
         }
 
         if (modal) modal.classList.add('active');
@@ -272,73 +279,38 @@ export class UserController {
         this.editingId = null;
     }
 
+    /** Revisa lo obligatorio antes de enviar (el servidor vuelve a validar todo). Devuelve el mensaje o null. */
+    validar(d) {
+        if (d.tipo === 'cliente') {
+            if (!d.empresa) return 'Escribe el nombre de la empresa.';
+            if (!d.contacto) return 'Escribe el nombre del contacto.';
+        } else {
+            if (!d.nombre) return 'Escribe el nombre del empleado.';
+            if (!d.apellidoPaterno) return 'El apellido paterno es obligatorio.';
+            if (!d.rol) return 'Selecciona el rol del empleado.';
+        }
+        if (!d.correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correo)) return 'Escribe un correo electrónico válido.';
+        if (d.telefono && !/^\+?[0-9 ()\-.]{7,20}$/.test(d.telefono)) return 'El teléfono solo puede tener números, espacios, +, - y paréntesis (7 a 20 caracteres).';
+        if (!this.editingId && !d.password) return 'La contraseña es obligatoria para un usuario nuevo.';
+        if (d.password && d.password.length < 8) return 'La contraseña debe tener al menos 8 caracteres.';
+        if ((d.password || d.confirmacion) && d.password !== d.confirmacion) return 'Las contraseñas no coinciden.';
+        if (this.model.checkEmailExists(d.correo, this.editingId)) return 'Ese correo electrónico ya está registrado. Usa otro.';
+        return null;
+    }
+
     async saveUser() {
-        const nombre = document.getElementById('user-name').value.trim();
-        const apellidoPaterno = document.getElementById('user-apellido-paterno').value.trim();
-        const apellidoMaterno = document.getElementById('user-apellido-materno').value.trim();
-        const correo = document.getElementById('user-email').value.trim();
-        const password = document.getElementById('user-password').value;
-        const confirmPassword = document.getElementById('user-password-confirm').value;
-        const rol = document.getElementById('user-rol').value;
-        const estado = document.getElementById('user-estado').value;
-        const esCliente = rol === this.model.rolCliente();
-
-        let perfil = '';
-        let modulos = [];
-        let paises = [];
-        let empresa = '';
-        let paisSolicitante = '';
-
-        // Validaciones (el servidor vuelve a validar todo)
-        if (!nombre || !correo || !rol || !estado) {
-            alert('Por favor, llena todos los campos obligatorios (*).');
+        const datos = this.view.leerFormulario();
+        const error = this.validar(datos);
+        if (error) {
+            alert('❌ ' + error);
             return;
         }
-        if (!esCliente && !apellidoPaterno) {
-            alert('El apellido paterno es obligatorio para el personal.');
-            return;
-        }
-        if ((password || confirmPassword) && password !== confirmPassword) {
-            alert('❌ Las contraseñas no coinciden. Por favor, verifica.');
-            return;
-        }
-        if (!this.editingId && !password) {
-            alert('La contraseña es obligatoria para un nuevo usuario.');
-            return;
-        }
-        if (password && password.length < 8) {
-            alert('La contraseña debe tener al menos 8 caracteres.');
-            return;
-        }
-        if (this.model.checkEmailExists(correo, this.editingId)) {
-            alert('❌ Este correo electrónico ya está registrado. Usa otro.');
-            return;
-        }
-
-        // Datos según el rol
-        if (this.view.rolesConPerfil.has(rol)) {
-            perfil = document.getElementById('user-perfil').value;
-            const modulosCheckboxes = document.querySelectorAll('#dropdown-modulos .items input[type="checkbox"]:checked');
-            modulos = Array.from(modulosCheckboxes).map(cb => cb.value).filter(v => v !== 'Todos');
-            const paisesCheckboxes = document.querySelectorAll('#dropdown-paises .items input[type="checkbox"]:checked');
-            paises = Array.from(paisesCheckboxes).map(cb => cb.value).filter(v => v !== 'Todos');
-        } else if (esCliente) {
-            empresa = document.getElementById('user-empresa').value.trim();
-            paisSolicitante = document.getElementById('user-pais-solicitante').value;
-            if (!empresa) {
-                alert('La empresa o cliente es obligatoria para un solicitante.');
-                return;
-            }
-        }
+        const { confirmacion, ...envio } = datos;   // la confirmación no viaja al servidor
 
         const boton = document.getElementById('btn-guardar-usuario');
         if (boton) boton.disabled = true;   // evita guardar dos veces con un doble clic
         try {
-            await this.model.guardar({
-                id: this.editingId || '',
-                nombre, apellidoPaterno, apellidoMaterno, correo, password,
-                rol, estado, perfil, modulos, paises, empresa, paisSolicitante
-            });
+            await this.model.guardar({ id: this.editingId || '', ...envio });
         } catch (error) {
             alert('❌ ' + error.message);
             return;

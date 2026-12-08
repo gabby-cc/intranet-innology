@@ -1216,3 +1216,52 @@ body:not(.login-body) { display: flex; }
 .exp-dato > span { color: var(--text-light); }
 .btn-peligro { background: #FFFFFF; border: 1px solid var(--primary-red); color: var(--primary-red); padding: 10px 20px; border-radius: 6px; font-weight: 600; cursor: pointer; }
 .btn-peligro:hover { background: #FFF0F2; }
+
+/* =========================================
+   NOTICIAS (Inicio + Gestión de Noticias)
+   ========================================= */
+.news-card .noticia-imagen-destacada { width: 100%; max-height: 260px; object-fit: cover; border-radius: 8px; margin-bottom: 15px; display: block; }
+.news-meta { flex-wrap: wrap; }
+.noticia-nueva { background: var(--primary-red); color: #FFFFFF; padding: 3px 9px; border-radius: 12px; font-size: 0.7rem; font-weight: 700; }
+.noticias-lista { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
+.noticia-item { display: flex; gap: 15px; align-items: center; width: 100%; text-align: left; background: var(--bg-white); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 18px; cursor: pointer; font-family: inherit; color: var(--text-dark); transition: all 0.2s; }
+.noticia-item:hover { border-color: var(--primary-red); background: #FFF9F9; transform: translateX(3px); }
+.noticia-item img { width: 72px; height: 56px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+.noticia-item-texto { flex: 1; min-width: 0; }
+.noticia-item-titulo { font-weight: 600; font-size: 0.95rem; margin-bottom: 4px; }
+.noticia-item-desc { color: var(--text-light); font-size: 0.85rem; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noticia-item.leida .noticia-item-titulo { font-weight: 500; }
+.noticias-vacio { color: var(--text-light); font-size: 0.9rem; padding: 10px 0; }
+.noticia-modal-imagen { width: 100%; max-height: 320px; object-fit: cover; border-radius: 8px; margin-bottom: 18px; display: block; }
+.noticia-modal-titulo { font-family: var(--font-serif); font-size: 1.7rem; line-height: 1.3; color: var(--text-dark); margin-bottom: 10px; }
+.noticia-modal-descripcion { color: var(--text-light); font-size: 1rem; line-height: 1.5; margin-bottom: 18px; font-style: italic; }
+.noticia-modal-contenido { color: var(--text-dark); font-size: 0.95rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.noticia-imagen-editor img { max-width: 100%; max-height: 180px; border-radius: 6px; margin-bottom: 10px; display: block; border: 1px solid #E5E7EB; }
+.noticia-audiencia { display: flex; flex-direction: column; gap: 8px; }
+.modal-body label.noticia-opcion, .modal-body label.noticia-check { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; cursor: pointer; }
+.noticia-destinatarios { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 14px; padding: 15px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 6px; }
+.noticia-destinatarios-titulo { font-size: 0.8rem; text-transform: uppercase; color: #6B7280; font-weight: 600; margin-bottom: 8px; }
+.noticia-checks { display: flex; flex-direction: column; gap: 6px; }
+/* El atributo hidden debe ganarle a los display de arriba (si no, el panel de módulos/roles y las imágenes vacías se ven siempre) */
+.noticia-destinatarios[hidden], .noticia-imagen-editor img[hidden], .noticia-modal-imagen[hidden], #noticia-modal-descripcion[hidden] { display: none !important; }
+.badge-status.borrador { background: #FEF3C7; color: #92400E; }
+.badge-status.programada { background: #DBEAFE; color: #1E40AF; }
+.badge-status.publicada { background: #D1FAE5; color: #065F46; }
+.badge-status.vencida { background: #F3F4F6; color: #4B5563; }
+.noticias-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+.noticias-acciones button { padding: 6px 10px; font-size: 0.8rem; }
+.noticias-acciones .btn-eliminar-noticia { color: var(--primary-red); }
+@media (max-width: 768px) { .noticia-destinatarios { grid-template-columns: 1fr; } }
+
+/* =========================================
+   FORMULARIO DE USUARIOS (tipo empleado / cliente)
+   ========================================= */
+.user-tipo-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal-body label.user-tipo-opcion { display: flex; align-items: center; gap: 8px; font-weight: 400; margin: 0; padding: 10px 12px; border: 1px solid #D1D5DB; border-radius: 6px; cursor: pointer; background: #FFFFFF; transition: border-color 0.2s, background 0.2s; }
+.modal-body label.user-tipo-opcion:has(input:checked) { border-color: var(--primary-red); background: #FFF9F9; }
+.modal-body label.user-tipo-opcion:has(input:disabled) { cursor: not-allowed; opacity: 0.7; }
+.user-ayuda { display: block; margin-top: 6px; font-size: 0.8rem; color: var(--text-light); }
+.user-fechas { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 15px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 0.85rem; color: var(--text-light); }
+.user-fechas strong { color: var(--text-dark); font-weight: 600; }
+.user-fechas[hidden], .user-ayuda[hidden], #grupo-ticket-a-nombre[hidden] { display: none !important; }
+@media (max-width: 600px) { .user-tipo-selector { grid-template-columns: 1fr; } }

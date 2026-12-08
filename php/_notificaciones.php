@@ -23,6 +23,7 @@ const VISTA_POR_TIPO = [
     'entrevista' => 'view-rh-entrevistas',
     'usuario'    => 'view-usuarios',
     'reporte'    => 'view-reportes',
+    'noticia'    => 'view-noticias',
 ];
 
 /** Pantalla que corresponde a cada tabla de la bitácora (avisos de movimientos de RH y Comercial). */

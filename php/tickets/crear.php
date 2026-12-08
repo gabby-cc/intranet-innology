@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 /**
  * POST /php/tickets/crear.php
- * Cuerpo (JSON): { titulo, descripcion, prioridad, tipoTicket, pais?, sistema?, ambiente?, modulo?, empresa? }
+ * Cuerpo (JSON): { titulo, descripcion, prioridad, tipoTicket, pais?, sistema?, ambiente?, modulo?,
+ *                  aNombreDeCliente?, empresa?, solicitante? }   (los tres últimos solo los usa Administración)
+ * Por defecto el solicitante y la empresa son los del usuario con sesión activa (columnas de sql/009).
  *
  * Lo pueden usar un cliente (el ticket queda a su nombre) o quien tenga el módulo Administración
  * (debe indicar la empresa del cliente, tal como está registrada).
@@ -45,22 +47,38 @@ try {
     $idPais = $texto('pais') !== '' ? idDeCatalogo($conexion, 'cat_paises', 'id_pais', $texto('pais'), 'países') : null;
     $idEstado = idEstadoPorNombre($conexion, 'Abierto');
 
-    // ¿A qué cliente pertenece el ticket?
-    if (nivelTickets($sesion) === 'cliente') {
+    /*
+     * Solicitante y empresa (ver sql/009):
+     *   - Cliente                      → él mismo y su empresa (no se pueden cambiar)
+     *   - Admin, ticket propio         → su nombre y Innology Services; ticket interno, sin cliente (id_cliente NULL)
+     *   - Admin, "a nombre de cliente" → la empresa elegida (cliente activo registrado) y quien solicitó
+     *                                     (si va vacío, el contacto registrado de ese cliente)
+     */
+    $esClienteSesion = nivelTickets($sesion) === 'cliente';
+    $aNombreDeCliente = !$esClienteSesion && !empty($in['aNombreDeCliente']);
+    $idEmpleadoSolicitante = ($sesion['tipo'] ?? '') === 'empleado' ? (int)$sesion['id'] : null;   // quién lo registró
+    $solicitante = trim((string)($sesion['nombre'] ?? ''));
+    $idCliente = null;
+
+    if ($esClienteSesion) {
         $idCliente = (int)$sesion['id'];
-    } else {
+    } elseif ($aNombreDeCliente) {
         $empresa = $texto('empresa');
         if ($empresa === '') {
-            throw new InvalidArgumentException('Indica la empresa del cliente.');
+            throw new InvalidArgumentException('Elige la empresa del cliente.');
         }
-        $st = $conexion->prepare('SELECT id_cliente FROM clientes WHERE nombre_empresa = ? AND estatus = \'activo\' ORDER BY id_cliente LIMIT 1');
+        $st = $conexion->prepare('SELECT id_cliente, nombre_contacto FROM clientes WHERE nombre_empresa = ? AND estatus = \'activo\' ORDER BY id_cliente LIMIT 1');
         $st->bind_param('s', $empresa);
         $st->execute();
         $cliente = $st->get_result()->fetch_assoc();
         if (!$cliente) {
-            throw new InvalidArgumentException("No hay un cliente activo registrado con la empresa «{$empresa}».");
+            throw new InvalidArgumentException("No hay un cliente activo registrado con la empresa «{$empresa}». Elígela de la lista.");
         }
         $idCliente = (int)$cliente['id_cliente'];
+        $solicitante = $texto('solicitante') !== '' ? $texto('solicitante') : (string)$cliente['nombre_contacto'];
+    }
+    if ($solicitante === '' || mb_strlen($solicitante) > 150) {
+        throw new InvalidArgumentException('Indica quién solicita el ticket (máximo 150 caracteres).');
     }
 
     $conexion->begin_transaction();
@@ -69,14 +87,14 @@ try {
         $folioTemporal = 'TMP-' . bin2hex(random_bytes(6));
         $st = $conexion->prepare(
             'INSERT INTO tickets
-                (folio, titulo, descripcion_breve, id_cliente, id_tipo_ticket, id_prioridad, id_estado_ticket,
-                 id_pais, sistema, ambiente, modulo_afectado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                (folio, titulo, descripcion_breve, id_cliente, solicitante_nombre, id_empleado_solicitante,
+                 id_tipo_ticket, id_prioridad, id_estado_ticket, id_pais, sistema, ambiente, modulo_afectado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $st->bind_param(
-            'sssiiiiisss',
-            $folioTemporal, $titulo, $descripcion, $idCliente, $idTipo, $idPrioridad, $idEstado,
-            $idPais, $sistema, $ambiente, $modulo
+            'sssisiiiiisss',
+            $folioTemporal, $titulo, $descripcion, $idCliente, $solicitante, $idEmpleadoSolicitante,
+            $idTipo, $idPrioridad, $idEstado, $idPais, $sistema, $ambiente, $modulo
         );
         $st->execute();
         $idTicket = (int)$conexion->insert_id;
@@ -93,10 +111,12 @@ try {
         throw $e;
     }
 
-    // Avisos: confirmación al cliente y aviso a quienes administran (menos a quien lo creó)
+    // Avisos: confirmación al cliente (si el ticket tiene cliente) y aviso a quienes administran (menos a quien lo creó)
     $actor = destinoDeSesion($sesion);
-    notificar($conexion, [['cliente', $idCliente]], 'ticket', 'Ticket registrado',
-        "Tu ticket {$folio} «{$titulo}» quedó registrado. Te avisaremos cuando un consultor lo atienda.", $idTicket);
+    if ($idCliente !== null) {
+        notificar($conexion, [['cliente', $idCliente]], 'ticket', 'Ticket registrado',
+            "Tu ticket {$folio} «{$titulo}» quedó registrado. Te avisaremos cuando un consultor lo atienda.", $idTicket);
+    }
     notificar($conexion, destinosAdministracion($conexion), 'ticket', 'Nuevo ticket',
         "Se creó el ticket {$folio}: «{$titulo}». Está en espera de asignación.", $idTicket, $actor);
 

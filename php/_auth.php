@@ -29,6 +29,10 @@ const MOD_TICKETS = 'Tickets';          // atender tickets (ver y trabajar los a
 const MOD_ADMIN   = 'Administración';   // ver todos los tickets, asignar, cerrar, usuarios, horas y reportes
 const MOD_RH      = 'RH';               // módulo de Recursos Humanos
 const MOD_COMERCIAL = 'Comercial';      // panel de Gestión Comercial (clientes, alianzas, reuniones...)
+const MOD_NOTICIAS  = 'Noticias';       // crear, editar, publicar y eliminar las noticias del Inicio (sql/008)
+
+// Empresa del personal (empleados). También es la empresa de los tickets internos (sin cliente, ver sql/009).
+const EMPRESA_INNOLOGY = 'Innology Services';
 
 // Los clientes no tienen rol: su acceso es siempre su área de tickets.
 const MODULOS_CLIENTE = [MOD_TICKETS];
@@ -206,7 +210,7 @@ function cargarUsuario(mysqli $c, string $tipo, int $id): ?array
             'nombre'     => nombreEmpleado($f['nombre'], $f['apellido_paterno'], $f['apellido_materno']),
             'nombrePila' => trim((string)$f['nombre']),   // para el saludo: "Buenas tardes, Juan Carlos"
             'correo'     => (string)$f['correo'],
-            'empresa'    => 'Innology Services',
+            'empresa'    => EMPRESA_INNOLOGY,
             'foto'       => (string)($f['foto'] ?? ''),
             'estado'     => 'Activo',
             'modulos'    => modulosDeEmpleado($c, (int)$f['id']),
