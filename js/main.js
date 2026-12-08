@@ -1010,22 +1010,20 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             .slice(0, 4);
 
         if (ordenados.length === 0) {
-            cont.innerHTML = `<p style="color:#9CA3AF; font-size:0.85rem; margin:0;">No hay eventos próximos.</p>`;
+            cont.innerHTML = `<p class="inicio-vacio">No hay eventos próximos.</p>`;
             return;
         }
 
         cont.innerHTML = ordenados.map(ev => {
             const [, mesNum, diaNum] = ev.fecha.split('-');
             const mes = getMonthName(Number(mesNum) - 1).substring(0, 3);
+            const detalle = [formatoHora(ev.hora), ev.modalidad].filter(Boolean).join(' · ');
             return `
-                <div style="display:flex; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid #F3F4F6;">
-                    <div style="min-width:44px; text-align:center; background:#FEE2E2; color:#b3001b; border-radius:6px; padding:4px 0;">
-                        <div style="font-size:1rem; font-weight:700; line-height:1;">${esc(diaNum)}</div>
-                        <div style="font-size:0.65rem; text-transform:uppercase;">${mes}</div>
-                    </div>
-                    <div>
-                        <div style="font-size:0.85rem; font-weight:600;">${esc(ev.titulo)}</div>
-                        <div style="font-size:0.75rem; color:#6B7280;">${esc(formatoHora(ev.hora))} · ${esc(ev.modalidad)}</div>
+                <div class="inicio-evento">
+                    <div class="inicio-evento-fecha"><strong>${esc(diaNum)}</strong><span>${mes}</span></div>
+                    <div class="inicio-evento-texto">
+                        <div class="inicio-evento-titulo">${esc(ev.titulo)}</div>
+                        <div class="inicio-evento-detalle">${esc(detalle)}</div>
                     </div>
                 </div>`;
         }).join('');
@@ -1069,16 +1067,18 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         .slice(0, 4);
 
         if (cumples.length === 0) {
-            cont.innerHTML = `<p style="color:#9CA3AF; font-size:0.85rem; margin:0;">No hay cumpleaños próximos.</p>`;
+            cont.innerHTML = `<p class="inicio-vacio">No hay cumpleaños próximos.</p>`;
             return;
         }
 
+        const iniciales = (nombre) => nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
         cont.innerHTML = cumples.map(c => `
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #F3F4F6;">
-                <span style="font-size:0.85rem; font-weight:600;">${esc(c.nombre)}</span>
-                <span style="font-size:0.75rem; color:#6B7280;">
-                    ${c.dias === 0 ? '🎉 ¡Hoy!' : `${c.dia} ${getMonthName(c.mes).substring(0, 3).toLowerCase()}`}
-                </span>
+            <div class="inicio-cumple ${c.dias === 0 ? 'hoy' : ''}">
+                <div class="inicio-cumple-avatar">${esc(iniciales(c.nombre))}</div>
+                <div class="inicio-cumple-texto">
+                    <div class="inicio-cumple-nombre">${esc(c.nombre)}</div>
+                    <div class="inicio-cumple-fecha">${c.dias === 0 ? '🎉 ¡Hoy es su cumpleaños!' : `${c.dia} de ${getMonthName(c.mes).toLowerCase()}`}</div>
+                </div>
             </div>`).join('');
     }
 

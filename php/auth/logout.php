@@ -12,14 +12,19 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     responder(405, ['ok' => false, 'error' => 'Método no permitido.']);
 }
 
-$usuario = usuarioActual();
+// Ojo: no llamarla $usuario, porque conexion.php usa esa variable para el usuario de MySQL y la sobrescribe
+$sesionActual = usuarioActual();
 
 // Constancia en la bitácora. Si la base no responde, de todos modos se cierra la sesión.
-if ($usuario !== null && ($usuario['tipo'] ?? '') === 'empleado') {
+if ($sesionActual !== null && ($sesionActual['tipo'] ?? '') === 'empleado') {
     define('SIN_SALIDA_JSON', true);
-    require_once __DIR__ . '/../conexion.php';
-    if (!isset($errorConexion) && isset($conexion)) {
-        bitacoraSistema($conexion, 'empleados', (int)$usuario['id'], 'LOGOUT', 'Cierre de sesión', (int)$usuario['id']);
+    try {
+        require_once __DIR__ . '/../conexion.php';
+        if (!isset($errorConexion) && isset($conexion)) {
+            bitacoraSistema($conexion, 'empleados', (int)$sesionActual['id'], 'LOGOUT', 'Cierre de sesión', (int)$sesionActual['id']);
+        }
+    } catch (Throwable $e) {
+        error_log('[Innology] logout.php (bitácora): ' . $e->getMessage());
     }
 }
 

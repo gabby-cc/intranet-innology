@@ -29,6 +29,18 @@
 El login reconoce bcrypt (`$2y$`, `$2a$`, `$2b$`), MD5, SHA-1, SHA-256 y texto plano, y las convierte a bcrypt `$2y$` al primer inicio de
 sesión. La columna `password` debe medir al menos 60 caracteres (`VARCHAR(255)` recomendado); si es más corta no se convierte.
 
+### ¿Olvidaste tu contraseña?
+
+En el login, el enlace primero pregunta si de verdad se quiere solicitar (por si fue un clic accidental) y luego pide el correo.
+`php/auth/recuperar.php` **no cambia la contraseña**: guarda la solicitud en `recuperacion_password` (vigente 7 días) y avisa a
+quienes tienen el módulo Administración. La respuesta es la misma exista o no el correo, y si ya hay una solicitud pendiente no se repite.
+
+- El admin ve **🔑 Pidió nueva contraseña** junto al usuario en *Usuarios*; al editarlo aparece el aviso arriba de la contraseña.
+  Al guardar con una contraseña nueva, la solicitud queda atendida (y desaparece la marca).
+- Aviso en la campana: siempre. **Correo** a los administradores: solo si se llena el SMTP en la tabla `configuracion`
+  (`smtp_host`, `smtp_puerto` —465 SSL o 587 STARTTLS—, `smtp_usuario`, `smtp_password`). Con Gmail hay que usar una
+  "contraseña de aplicación". Si `smtp_host` está vacío no se envía correo y todo lo demás funciona igual.
+
 ## Quién puede qué lo decide la base de datos
 
 El código solo comprueba. Tablas que mandan:
@@ -134,7 +146,7 @@ datos actuales.
 - **En el Inicio** (`php/noticias/listar.php`, `detalle.php`): cada usuario ve solo las noticias **publicadas**,
   **vigentes** (fecha de publicación ya cumplida y, si tiene, "visible hasta" sin vencer) y dirigidas a él, de la más
   reciente a la más antigua. Borradores, programadas, vencidas y eliminadas no aparecen. Al abrir una se marca como
-  leída (`noticia_lecturas`); el filtro «Sin leer» usa eso.
+  leída (`noticia_lecturas`); las que no se han abierto llevan la etiqueta «Nueva».
 - **Destinatarios**: *General* (todos, incluidos clientes) o *por módulo y/o rol* (se pueden elegir varios). Un
   empleado ve la noticia si tiene **alguno** de los módulos o roles elegidos; aunque coincida con varios, aparece una
   sola vez. Los clientes solo ven las generales. Módulos y roles son los de las tablas `modulos` y `roles`.

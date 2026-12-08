@@ -5,7 +5,7 @@ import { pedir, esc, fechaSQL } from '../servidor.js';
  * El servidor ya filtra: solo publicadas, vigentes y dirigidas al usuario (generales, por módulo o por rol),
  * ordenadas de la más reciente a la más antigua. Aquí solo se pintan.
  *   - La primera se muestra como noticia destacada; las demás, en lista.
- *   - "Sin leer" deja solo las que el usuario no ha abierto.
+ *   - Las que el usuario no ha abierto llevan la etiqueta "Nueva".
  *   - Al abrir una se muestra completa y el servidor la marca como leída.
  */
 
@@ -52,20 +52,10 @@ export class NoticiasInicio {
     constructor() {
         this.destacada = document.getElementById('noticias-destacada');
         this.lista = document.getElementById('noticias-lista');
-        this.filtros = document.getElementById('noticias-filtros');
         this.noticias = [];
-        this.filtro = 'todas';
         if (!this.destacada || !this.lista) return;
 
         prepararModal();
-
-        this.filtros?.addEventListener('click', (e) => {
-            const pill = e.target.closest('.pill[data-filtro]');
-            if (!pill) return;
-            this.filtros.querySelectorAll('.pill').forEach(p => p.classList.toggle('active', p === pill));
-            this.filtro = pill.dataset.filtro;
-            this.render();
-        });
 
         // Clic en "Leer noticia" o en un elemento de la lista
         const alAbrir = (e) => {
@@ -76,6 +66,10 @@ export class NoticiasInicio {
         };
         this.destacada.addEventListener('click', alAbrir);
         this.lista.addEventListener('click', alAbrir);
+        // Con teclado: Enter o Espacio sobre una noticia la abre
+        this.lista.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') alAbrir(e);
+        });
 
         this.cargar();
     }
@@ -94,48 +88,51 @@ export class NoticiasInicio {
 
     render() {
         if (this.error && this.noticias.length === 0) {
-            this.destacada.innerHTML = `<div class="card news-card"><p style="margin: 0;">No se pudieron cargar las noticias: ${esc(this.error)}</p></div>`;
+            this.destacada.innerHTML = `<p class="inicio-vacio">No se pudieron cargar las noticias: ${esc(this.error)}</p>`;
             this.lista.innerHTML = '';
             return;
         }
 
-        const visibles = this.filtro === 'nuevas' ? this.noticias.filter(n => !n.leida) : this.noticias;
-
-        if (visibles.length === 0) {
-            const texto = this.filtro === 'nuevas' ? 'Ya leíste todas las noticias. 🎉' : 'Por ahora no hay noticias publicadas para ti.';
-            this.destacada.innerHTML = `<div class="card news-card"><p style="margin: 0;">${texto}</p></div>`;
+        if (this.noticias.length === 0) {
+            this.destacada.innerHTML = '<p class="inicio-vacio">Por ahora no hay noticias publicadas para ti.</p>';
             this.lista.innerHTML = '';
             return;
         }
 
-        const [principal, ...resto] = visibles;
-        this.destacada.innerHTML = `
-            <div class="card news-card">
-                ${principal.imagen ? `<img class="noticia-imagen-destacada" src="${esc(principal.imagen)}" alt="">` : ''}
-                <div class="news-meta">
-                    <span class="badge-light">${esc(principal.destinatarios)}</span>
-                    <span>${esc(fechaNoticia(principal.fechaPublicacion))}</span>
-                    ${principal.autor ? `<span>· ${esc(principal.autor)}</span>` : ''}
-                    ${principal.leida ? '' : '<span class="noticia-nueva">Nueva</span>'}
+        // Todas con el mismo formato: imagen a la izquierda, etiqueta de a quién va dirigida, fecha, título y descripción
+        this.destacada.innerHTML = '';
+        this.lista.innerHTML = this.noticias.map(n => {
+            const general = (n.destinatarios || 'General') === 'General';
+            return `
+            <article class="noticia-fila ${general ? 'cat-general' : 'cat-dirigida'} ${n.leida ? 'leida' : ''}" data-noticia="${n.id}" tabindex="0" role="button" aria-label="Leer: ${esc(n.titulo)}">
+                <div class="noticia-fila-imagen">
+                    ${n.imagen
+                        ? `<img src="${esc(n.imagen)}" alt="">`
+                        : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM4 19V5h16v14H4zm2-12h8v6H6V7zm10 0h2v2h-2V7zm0 4h2v2h-2v-2zM6 15h12v2H6v-2z"/></svg>`}
                 </div>
-                <h3>${esc(principal.titulo)}</h3>
-                <p>${esc(principal.descripcion)}</p>
-                <a href="#" class="link-red" data-noticia="${principal.id}">Leer noticia →</a>
-            </div>`;
-
-        this.lista.innerHTML = resto.map(n => `
-            <button type="button" class="noticia-item ${n.leida ? 'leida' : ''}" data-noticia="${n.id}">
-                ${n.imagen ? `<img src="${esc(n.imagen)}" alt="">` : ''}
-                <div class="noticia-item-texto">
-                    <div class="noticia-item-titulo">${esc(n.titulo)}</div>
-                    <div class="noticia-item-desc">${esc(n.descripcion)}</div>
-                    <div class="news-meta" style="margin-top: 6px; font-size: 0.75rem;">
-                        <span>${esc(fechaNoticia(n.fechaPublicacion))}</span>
-                        <span>· ${esc(n.destinatarios)}</span>
+                <div class="noticia-fila-cuerpo">
+                    <div class="noticia-fila-meta">
+                        <span class="noticia-etiqueta">
+                            ${general
+                                ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.99 7.99 0 0 1 5.08 16zm2.95-8H5.08a7.99 7.99 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z"/></svg>'
+                                : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>'}
+                            ${esc(n.destinatarios || 'General')}
+                        </span>
                         ${n.leida ? '' : '<span class="noticia-nueva">Nueva</span>'}
+                        <span class="noticia-fila-fecha">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/></svg>
+                            ${esc(fechaNoticia(n.fechaPublicacion))}
+                        </span>
+                    </div>
+                    <h4 class="noticia-fila-titulo">${esc(n.titulo)}</h4>
+                    ${n.descripcion ? `<p class="noticia-fila-desc">${esc(n.descripcion)}</p>` : ''}
+                    <div class="noticia-fila-pie">
+                        <span class="link-red">Leer más →</span>
+                        ${n.autor ? `<span class="noticia-fila-autor">Por ${esc(n.autor)}</span>` : ''}
                     </div>
                 </div>
-            </button>`).join('');
+            </article>`;
+        }).join('');
     }
 
     async abrir(id) {

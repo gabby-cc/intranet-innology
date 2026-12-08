@@ -161,6 +161,24 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
         }
     }
 
+    // Solicitudes de "¿Olvidaste tu contraseña?" sin atender (solo para administración)
+    if ($completo && usrExisteTabla($c, 'recuperacion_password')) {
+        $pendientes = [];
+        foreach ($c->query(
+            'SELECT tipo_usuario, LOWER(correo) AS correo,
+                    MAX(fecha_expiracion) - INTERVAL ' . DIAS_VIGENCIA_RECUPERACION . ' DAY AS fecha
+             FROM recuperacion_password
+             WHERE utilizado = 0 AND fecha_expiracion > NOW()
+             GROUP BY tipo_usuario, LOWER(correo)'
+        )->fetch_all(MYSQLI_ASSOC) as $f) {
+            $pendientes[$f['tipo_usuario'] . '|' . $f['correo']] = (string)$f['fecha'];
+        }
+        foreach ($usuarios as &$u) {
+            $u['solicitudClave'] = $pendientes[$u['tipo'] . '|' . mb_strtolower(trim($u['correo']))] ?? '';
+        }
+        unset($u);
+    }
+
     usort($usuarios, static fn(array $a, array $b): int => strcasecmp($a['nombre'], $b['nombre']));
     return $usuarios;
 }

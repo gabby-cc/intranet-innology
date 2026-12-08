@@ -165,6 +165,17 @@ try {
         }
     }
 
+    // Correo antes del cambio (para marcar como atendida su solicitud de nueva contraseña aunque el admin cambie el correo)
+    $correoAnterior = $correo;
+    if ($editando) {
+        $st = $conexion->prepare($tipo === 'empleado'
+            ? 'SELECT correo FROM empleados WHERE id_empleado = ?'
+            : 'SELECT correo FROM clientes WHERE id_cliente = ?');
+        $st->bind_param('i', $idReg);
+        $st->execute();
+        $correoAnterior = (string)($st->get_result()->fetch_row()[0] ?? $correo);
+    }
+
     /* ---------- Guardar ---------- */
     $conexion->begin_transaction();
     try {
@@ -240,6 +251,18 @@ try {
             }
         }
 
+        // Si el admin le asignó una contraseña nueva, sus solicitudes de "¿Olvidaste tu contraseña?" quedan atendidas
+        $solicitudesAtendidas = 0;
+        if ($editando && $claveNueva !== '') {
+            $st = $conexion->prepare(
+                'UPDATE recuperacion_password SET utilizado = 1
+                 WHERE utilizado = 0 AND tipo_usuario = ? AND LOWER(correo) IN (LOWER(?), LOWER(?))'
+            );
+            $st->bind_param('sss', $tipo, $correoAnterior, $correo);
+            $st->execute();
+            $solicitudesAtendidas = $st->affected_rows;
+        }
+
         $conexion->commit();
     } catch (Throwable $e) {
         $conexion->rollback();
@@ -248,7 +271,9 @@ try {
 
     bitacoraSistema(
         $conexion, $tipo === 'empleado' ? 'empleados' : 'clientes', $idReg, $editando ? 'UPDATE' : 'INSERT',
-        ($editando ? 'Usuario modificado: ' : 'Usuario creado: ') . $correo, (int)$sesion['id']
+        ($editando ? 'Usuario modificado: ' : 'Usuario creado: ') . $correo
+            . ($solicitudesAtendidas > 0 ? ' (se le asignó nueva contraseña por su solicitud)' : ''),
+        (int)$sesion['id']
     );
 
     avisarMovimiento($conexion, 'Usuarios', ($editando ? 'Modificó al usuario ' : 'Creó al usuario ') . $correo . '.', 'view-usuarios', 'usuario');

@@ -51,7 +51,7 @@ export class UserView {
 
             tr.innerHTML = `
                 <td>
-                    <div style="font-weight: 600; color: var(--text-dark);">${escapar(user.nombre)}</div>
+                    <div style="font-weight: 600; color: var(--text-dark);">${escapar(user.nombre)}${user.solicitudClave ? ` <span class="badge-clave" title="Solicitó el ${escapar(fechaLegible(user.solicitudClave))}. Edítalo y asígnale una contraseña nueva.">🔑 Pidió nueva contraseña</span>` : ''}</div>
                     <div style="font-size: 0.75rem; color: var(--text-light);">${escapar(user.correo)}${user.telefono ? ' · ' + escapar(user.telefono) : ''}</div>
                 </td>
                 <td><span class="badge ${rolClass}" style="padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; color: white;">${escapar(esCliente ? 'Cliente' : user.rol)}</span></td>
@@ -123,6 +123,16 @@ export class UserView {
 
         // Al editar, la contraseña es opcional
         this.modoContrasena(false);
+
+        // Si pidió recuperar su contraseña, se avisa justo arriba de los campos de contraseña
+        const aviso = $('user-aviso-clave');
+        if (aviso) {
+            aviso.hidden = !user.solicitudClave;
+            aviso.innerHTML = user.solicitudClave
+                ? `🔑 <strong>Este usuario olvidó su contraseña</strong> (lo solicitó el ${escapar(fechaLegible(user.solicitudClave))}).
+                   Escribe una contraseña nueva, guarda y compártesela por un medio seguro. La solicitud se marcará como atendida.`
+                : '';
+        }
     }
 
     leerFormulario() {
@@ -169,6 +179,7 @@ export class UserView {
         this.marcarChecks('dropdown-modulos', [], 'Seleccionar módulos...');
         this.marcarChecks('dropdown-paises', [], 'Seleccionar países...');
         $('user-fechas').hidden = true;
+        if ($('user-aviso-clave')) $('user-aviso-clave').hidden = true;
         this.mostrarTipo('empleado', false);
         this.modoContrasena(true);
     }

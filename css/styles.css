@@ -1264,4 +1264,129 @@ body:not(.login-body) { display: flex; }
 .user-fechas { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 15px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 0.85rem; color: var(--text-light); }
 .user-fechas strong { color: var(--text-dark); font-weight: 600; }
 .user-fechas[hidden], .user-ayuda[hidden], #grupo-ticket-a-nombre[hidden] { display: none !important; }
+
+/* ¿Olvidaste tu contraseña? (login) */
+.recuperar-modal { max-width: 440px; }
+.recuperar-modal [data-paso][hidden], .recuperar-error[hidden] { display: none !important; }
+.recuperar-modal .recuperar-btn { width: auto; padding: 10px 20px; box-shadow: none; }
+.recuperar-pregunta { font-weight: 600; color: var(--text-dark); margin: 0 0 8px; font-size: 1rem; }
+.recuperar-texto { margin: 0; color: var(--text-light); font-size: 0.9rem; line-height: 1.5; }
+.recuperar-error { margin-top: 10px; color: var(--primary-red); font-size: 0.85rem; font-weight: 500; }
+
+/* Usuarios: solicitud de nueva contraseña pendiente */
+.badge-clave { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 10px; background: #FEF3C7; color: #92400E; font-size: 0.7rem; font-weight: 600; vertical-align: middle; cursor: help; }
+.user-aviso-clave { margin: 0 0 15px; padding: 12px 15px; background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 6px; font-size: 0.85rem; color: #78350F; line-height: 1.5; }
+.user-aviso-clave[hidden] { display: none !important; }
 @media (max-width: 600px) { .user-tipo-selector { grid-template-columns: 1fr; } }
+
+/* =====================================================================
+   INICIO (rediseño): banner azul marino con franja roja, tarjetas suaves,
+   noticias en filas con imagen, accesos rápidos en mosaico.
+   Todo va con #view-inicio para no afectar a los demás módulos.
+   ===================================================================== */
+#view-inicio { --inicio-azul: #1B2A47; --inicio-azul-2: #24365A; --inicio-borde: #E5E7EB; --inicio-suave: #F9FAFB; }
+
+/* --- Banner --- */
+#view-inicio .hero-inicio {
+    min-height: 200px; margin-bottom: 26px; border-radius: 14px; align-items: stretch;
+    background:
+        radial-gradient(circle at 18% 120%, rgba(255,255,255,0.07) 0, transparent 45%),
+        linear-gradient(112deg, var(--inicio-azul) 0%, var(--inicio-azul-2) 60%, var(--primary-red) 60%, var(--primary-red) 63.5%, #EEF1F5 63.5%);
+    box-shadow: 0 10px 30px rgba(27, 42, 71, 0.18);
+}
+#view-inicio .hero-inicio .hero-text { padding: 38px 44px; position: relative; z-index: 2; max-width: 62%; display: flex; flex-direction: column; justify-content: center; }
+#view-inicio .hero-inicio .tag { background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.18); padding: 6px 14px; font-weight: 500; align-self: flex-start; }
+#view-inicio .hero-inicio h1 { color: #FFFFFF; font-size: 2.7rem; margin-bottom: 14px; }
+#view-inicio .hero-fecha { display: flex; align-items: center; gap: 10px; color: rgba(255,255,255,0.88); margin: 0; }
+#view-inicio .hero-fecha svg { width: 20px; height: 20px; fill: currentColor; flex-shrink: 0; }
+#view-inicio .hero-marca { position: absolute; top: 0; right: 0; bottom: 0; width: 34%; display: flex; align-items: center; justify-content: center; padding: 20px 30px 20px 60px; z-index: 1; }
+#view-inicio .hero-marca img { max-width: 230px; width: 100%; height: auto; opacity: 0.95; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.08)); }
+#view-inicio .hero-stats-container { position: relative; z-index: 2; }
+#view-inicio .hero-stats:empty, #view-inicio .hero-stats-container:has(.hero-stats:empty) { display: none; }
+
+/* --- Rejilla y tarjetas --- */
+#view-inicio .inicio-grid { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 24px; align-items: start; }
+#view-inicio .inicio-card { border: 1px solid var(--inicio-borde); border-radius: 14px; padding: 22px 24px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04); }
+#view-inicio .inicio-card:hover { transform: none; border-color: var(--inicio-borde); box-shadow: 0 6px 18px rgba(16, 24, 40, 0.08); }
+#view-inicio .inicio-card-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+#view-inicio .inicio-card-header h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--inicio-azul); }
+#view-inicio .inicio-card-header h3 svg { width: 22px; height: 22px; fill: var(--inicio-azul); flex-shrink: 0; }
+#view-inicio .inicio-card-header .link-red { font-size: 0.85rem; white-space: nowrap; }
+#view-inicio .inicio-vacio { margin: 0; color: #9CA3AF; font-size: 0.88rem; }
+
+/* --- Noticias en filas --- */
+#view-inicio .noticias-panel { padding-bottom: 10px; }
+#view-inicio .noticias-lista { margin-top: 0; gap: 0; }
+#view-inicio .noticia-fila {
+    display: flex; gap: 20px; padding: 18px 16px 18px 18px; margin: 0 -8px; border-radius: 10px; cursor: pointer;
+    border-left: 3px solid #93C5FD; transition: background 0.2s, box-shadow 0.2s; outline: none; position: relative;
+}
+#view-inicio .noticia-fila + .noticia-fila::before { content: ''; position: absolute; top: 0; left: 18px; right: 16px; border-top: 1px solid #F0F1F3; }
+#view-inicio .noticia-fila.cat-general { border-left-color: #F4A3AE; }
+#view-inicio .noticia-fila:hover, #view-inicio .noticia-fila:focus-visible { background: #FAFBFC; box-shadow: 0 4px 14px rgba(16, 24, 40, 0.06); }
+#view-inicio .noticia-fila:focus-visible { box-shadow: 0 0 0 2px rgba(200, 16, 46, 0.35); }
+#view-inicio .noticia-fila-imagen { width: 230px; height: 150px; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, #EEF1F5, #E2E6EC); display: flex; align-items: center; justify-content: center; }
+#view-inicio .noticia-fila-imagen img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.35s ease; }
+#view-inicio .noticia-fila:hover .noticia-fila-imagen img { transform: scale(1.04); }
+#view-inicio .noticia-fila-imagen svg { width: 46px; height: 46px; fill: #B4BCC8; }
+#view-inicio .noticia-fila-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#view-inicio .noticia-fila-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+#view-inicio .noticia-etiqueta { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #EFF6FF; color: #1D4ED8; }
+#view-inicio .noticia-etiqueta svg { width: 15px; height: 15px; fill: currentColor; }
+#view-inicio .cat-general .noticia-etiqueta { background: #FFF0F2; color: var(--primary-red); }
+#view-inicio .noticia-fila-fecha { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: #6B7280; white-space: nowrap; }
+#view-inicio .noticia-fila-fecha svg { width: 15px; height: 15px; fill: currentColor; }
+#view-inicio .noticia-fila-titulo { font-size: 1.2rem; font-weight: 700; color: var(--inicio-azul); line-height: 1.3; margin: 0 0 6px; }
+#view-inicio .noticia-fila.leida .noticia-fila-titulo { font-weight: 600; }
+#view-inicio .noticia-fila-desc { margin: 0 0 10px; color: var(--text-light); font-size: 0.93rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#view-inicio .noticia-fila-pie { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#view-inicio .noticia-fila-pie .link-red { font-size: 0.92rem; }
+#view-inicio .noticia-fila:hover .noticia-fila-pie .link-red { color: var(--primary-red-hover); }
+#view-inicio .noticia-fila-autor { font-size: 0.78rem; color: #9CA3AF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- Accesos rápidos en mosaico --- */
+#view-inicio .quick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; }
+#view-inicio .quick-btn {
+    flex-direction: column; justify-content: center; gap: 10px; margin: 0; padding: 18px 8px; min-height: 104px;
+    border: 1px solid var(--inicio-borde); border-radius: 12px; background: #FFFFFF; color: var(--inicio-azul);
+    font-size: 0.85rem; font-weight: 500; text-align: center; line-height: 1.25;
+}
+#view-inicio .quick-btn svg { width: 28px; height: 28px; margin: 0; fill: var(--inicio-azul); transition: fill 0.2s; }
+#view-inicio .quick-btn:hover { transform: translateY(-2px); border-color: var(--primary-red); background: #FFF9F9; color: var(--primary-red); box-shadow: 0 6px 14px rgba(200, 16, 46, 0.08); }
+#view-inicio .quick-btn:hover svg { fill: var(--primary-red); }
+
+/* --- Próximos eventos --- */
+#view-inicio .inicio-evento { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
+#view-inicio .inicio-evento + .inicio-evento { border-top: 1px solid #F3F4F6; }
+#view-inicio .inicio-evento-fecha { min-width: 56px; padding: 7px 4px; border-radius: 10px; background: #FFF1F3; text-align: center; border-right: 3px solid var(--primary-red); }
+#view-inicio .inicio-evento-fecha strong { display: block; font-size: 1.35rem; line-height: 1; color: var(--primary-red); font-weight: 700; }
+#view-inicio .inicio-evento-fecha span { display: block; margin-top: 3px; font-size: 0.72rem; color: var(--inicio-azul); }
+#view-inicio .inicio-evento-texto { min-width: 0; }
+#view-inicio .inicio-evento-titulo { font-size: 0.92rem; font-weight: 600; color: var(--inicio-azul); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-inicio .inicio-evento-detalle { font-size: 0.8rem; color: #6B7280; margin-top: 2px; }
+
+/* --- Cumpleaños --- */
+#view-inicio .inicio-cumple { display: flex; align-items: center; gap: 14px; padding: 9px 0; }
+#view-inicio .inicio-cumple + .inicio-cumple { border-top: 1px solid #F3F4F6; }
+#view-inicio .inicio-cumple-avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #FDE2E7; color: var(--primary-red); font-weight: 700; font-size: 0.9rem; }
+#view-inicio .inicio-cumple.hoy .inicio-cumple-avatar { background: var(--primary-red); color: #FFFFFF; }
+#view-inicio .inicio-cumple-nombre { font-size: 0.92rem; font-weight: 600; color: var(--inicio-azul); }
+#view-inicio .inicio-cumple-fecha { font-size: 0.8rem; color: #6B7280; margin-top: 2px; }
+
+/* --- Pantallas medianas y celulares --- */
+@media (max-width: 1200px) {
+    #view-inicio .noticia-fila-imagen { width: 180px; height: 125px; }
+}
+@media (max-width: 1024px) {
+    #view-inicio .inicio-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+    #view-inicio .hero-inicio { background: linear-gradient(160deg, var(--inicio-azul) 0%, var(--inicio-azul-2) 100%); min-height: 0; }
+    #view-inicio .hero-inicio::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: var(--primary-red); }
+    #view-inicio .hero-inicio .hero-text { max-width: 100%; padding: 28px 24px; }
+    #view-inicio .hero-inicio h1 { font-size: 2rem; }
+    #view-inicio .hero-marca { display: none; }
+    #view-inicio .noticia-fila { flex-direction: column; gap: 14px; }
+    #view-inicio .noticia-fila-imagen { width: 100%; height: 180px; }
+    #view-inicio .inicio-card { padding: 18px; }
+}

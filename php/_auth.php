@@ -34,6 +34,9 @@ const MOD_NOTICIAS  = 'Noticias';       // crear, editar, publicar y eliminar la
 // Empresa del personal (empleados). También es la empresa de los tickets internos (sin cliente, ver sql/009).
 const EMPRESA_INNOLOGY = 'Innology Services';
 
+/** Días que una solicitud de "¿Olvidaste tu contraseña?" sigue pendiente para el administrador. */
+const DIAS_VIGENCIA_RECUPERACION = 7;
+
 // Los clientes no tienen rol: su acceso es siempre su área de tickets.
 const MODULOS_CLIENTE = [MOD_TICKETS];
 
@@ -150,7 +153,7 @@ function modulosDeEmpleado(mysqli $c, int $idEmpleado): array
  */
 function empleadosConModulo(mysqli $c, string $modulo, ?int $idEmpleado = null): array
 {
-    $sql = 'SELECT e.id_empleado, e.nombre, e.apellido_paterno, e.apellido_materno
+    $sql = 'SELECT e.id_empleado, e.nombre, e.apellido_paterno, e.apellido_materno, e.correo
             FROM empleados e
             INNER JOIN modulos m ON m.nombre = ? AND m.activo = 1
             WHERE LOWER(TRIM(e.estatus)) IN (\'activo\', \'activa\', \'active\', \'1\') AND ' . sqlEmpleadoTieneModulo('e', 'm');

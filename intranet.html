@@ -168,39 +168,50 @@
 
         <!--  INICIO -->
         <section id="view-inicio" class="view-section active">
-            <div class="hero-banner">
-                <div class="hero-text"><span class="tag">Intranet</span><h1>Bienvenido</h1><p></p></div>
+            <!-- Banner de bienvenida: saludo, rol y fecha los llena DashboardView -->
+            <div class="hero-banner hero-inicio">
+                <div class="hero-text">
+                    <span class="tag">Intranet</span>
+                    <h1>Bienvenido</h1>
+                    <p class="hero-fecha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zm-8 4h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg><span class="hero-fecha-texto"></span></p>
+                </div>
+                <div class="hero-marca" aria-hidden="true"><img src="img/logo.png" alt=""></div>
                 <div class="hero-stats-container"><div class="hero-stats"></div></div>
             </div>
-            <div class="dashboard-grid">
+            <div class="dashboard-grid inicio-grid">
                 <div class="col-left">
                     <!-- NOTICIAS: salen de la base (php/noticias/listar.php), según los módulos y el rol de quien inició sesión -->
-                    <div id="noticias-destacada"><div class="card news-card"><p style="margin: 0;">Cargando noticias…</p></div></div>
-                    <div class="filter-pills" id="noticias-filtros">
-                        <button type="button" class="pill active" data-filtro="todas">Todas</button>
-                        <button type="button" class="pill" data-filtro="nuevas">Sin leer</button>
+                    <div class="card inicio-card noticias-panel">
+                        <div class="inicio-card-header">
+                            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg>Noticias</h3>
+                        </div>
+                        <div id="noticias-destacada"><p class="inicio-vacio">Cargando noticias…</p></div>
+                        <div id="noticias-lista" class="noticias-lista"></div>
                     </div>
-                    <div id="noticias-lista" class="noticias-lista"></div>
                 </div>
                 <div class="col-right">
-                    <div class="card quick-access"><h3>Accesos rápidos</h3>
-                        <button class="quick-btn" id="btn-quick-ticket"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg> Crear un ticket</button>
-                        <button class="quick-btn" id="btn-quick-docs"><svg viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg> Ver mis documentos</button>
-                        <button class="quick-btn" id="btn-quick-calendar"><svg viewBox="0 0 24 24"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"/></svg> Ver reuniones</button>
+                    <div class="card inicio-card quick-access">
+                        <div class="inicio-card-header">
+                            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>Accesos rápidos</h3>
+                        </div>
+                        <div class="quick-grid">
+                            <button class="quick-btn" id="btn-quick-ticket"><svg viewBox="0 0 24 24"><path d="M22 10V6c0-1.11-.9-2-2-2H4c-1.1 0-1.99.89-1.99 2v4c1.1 0 1.99.9 1.99 2s-.89 2-2 2v4c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2v-4c-1.1 0-2-.9-2-2s.9-2 2-2zm-9 7.5h-2v-2h2v2zm0-4.5h-2v-2h2v2zm0-4.5h-2v-2h2v2z"/></svg><span>Crear un ticket</span></button>
+                            <button class="quick-btn" id="btn-quick-docs"><svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><span>Ver mis documentos</span></button>
+                            <button class="quick-btn" id="btn-quick-calendar"><svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zm-8 4h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg><span>Ver reuniones</span></button>
+                        </div>
                     </div>
-                    
-                    <div class="card" style="margin-bottom: 20px;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 15px; align-items: center;">
-                            <h3 style="margin: 0; font-size: 1rem;">Próximos eventos</h3>
-                            <a href="#" class="link-red" id="link-ver-calendario" style="font-size: 0.8rem;">Ver calendario</a>
+
+                    <div class="card inicio-card">
+                        <div class="inicio-card-header">
+                            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zm-8 4h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z"/></svg>Próximos eventos</h3>
+                            <a href="#" class="link-red" id="link-ver-calendario">Ver calendario →</a>
                         </div>
                         <div id="proximos-eventos-list"></div>
                     </div>
 
-                    <div class="card">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 15px; align-items: center;">
-                            <h3 style="margin: 0; font-size: 1rem;">Cumpleaños</h3>
-                            <span style="font-size: 0.8rem;">🎂</span>
+                    <div class="card inicio-card">
+                        <div class="inicio-card-header">
+                            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c1.11 0 2-.9 2-2 0-.38-.1-.73-.29-1.03L12 0l-1.71 2.97c-.19.3-.29.65-.29 1.03 0 1.1.9 2 2 2zm4.6 9.99l-1.07-1.07-1.08 1.07c-1.3 1.3-3.58 1.31-4.89 0l-1.07-1.07-1.09 1.07C6.75 16.64 5.88 17 4.96 17c-.73 0-1.4-.23-1.96-.61V21c0 .55.45 1 1 1h16c.55 0 1-.45 1-1v-4.61c-.56.38-1.23.61-1.96.61-.92 0-1.79-.36-2.44-1.01zM18 9h-5V7h-2v2H6c-1.66 0-3 1.34-3 3v1.54c0 1.08.88 1.96 1.96 1.96.52 0 1.02-.2 1.38-.57l2.14-2.13 2.13 2.13c.74.74 2.03.74 2.77 0l2.14-2.13 2.13 2.13c.37.37.86.57 1.38.57 1.08 0 1.96-.88 1.96-1.96V12C21 10.34 19.66 9 18 9z"/></svg>Cumpleaños</h3>
                         </div>
                         <div id="cumpleanos-list"></div>
                     </div>
@@ -800,6 +811,8 @@
                                     </select>
                                 </div>
                             </div>
+                            <!-- Solicitud de "¿Olvidaste tu contraseña?" pendiente (se llena desde UserView) -->
+                            <div id="user-aviso-clave" class="user-aviso-clave" hidden></div>
                             <div class="form-row">
                                 <div class="form-group">
                                     <label for="user-password" id="label-user-password">Contraseña *</label>

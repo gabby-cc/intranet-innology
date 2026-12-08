@@ -64,6 +64,54 @@
         </div>
     </div>
 
+    <!-- ¿Olvidaste tu contraseña? Primero confirma (por si fue un clic accidental) y luego pide el correo -->
+    <div class="modal-overlay" id="modal-recuperar" role="dialog" aria-modal="true" aria-labelledby="recuperar-titulo">
+        <div class="modal-content recuperar-modal">
+            <div class="modal-header">
+                <h3 id="recuperar-titulo">Recuperar contraseña</h3>
+                <button type="button" class="modal-close" data-cerrar-recuperar aria-label="Cerrar">✕</button>
+            </div>
+
+            <!-- Paso 1: confirmación -->
+            <div data-paso="confirmar">
+                <div class="modal-body">
+                    <p class="recuperar-pregunta">¿De verdad quieres solicitar una nueva contraseña?</p>
+                    <p class="recuperar-texto">Se le avisará al administrador para que te asigne una contraseña nueva y te la comparta. Tu contraseña actual seguirá funcionando hasta entonces.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" data-cerrar-recuperar>No, fue un error</button>
+                    <button type="button" class="btn-primary recuperar-btn" id="btn-recuperar-si">Sí, solicitar</button>
+                </div>
+            </div>
+
+            <!-- Paso 2: correo -->
+            <form data-paso="correo" id="form-recuperar" hidden novalidate>
+                <div class="modal-body">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label for="recuperar-correo">Correo con el que entras a la intranet</label>
+                        <input type="email" id="recuperar-correo" class="form-control" placeholder="nombre@empresa.com" maxlength="150" autocomplete="email">
+                    </div>
+                    <div id="recuperar-error" class="recuperar-error" hidden></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" data-cerrar-recuperar>Cancelar</button>
+                    <button type="submit" class="btn-primary recuperar-btn" id="btn-recuperar-enviar">Enviar solicitud</button>
+                </div>
+            </form>
+
+            <!-- Paso 3: listo -->
+            <div data-paso="listo" hidden>
+                <div class="modal-body">
+                    <p class="recuperar-pregunta">✅ Solicitud enviada</p>
+                    <p class="recuperar-texto" id="recuperar-mensaje"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-primary recuperar-btn" data-cerrar-recuperar>Entendido</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         function togglePassword() {
             const passwordInput = document.getElementById('password');
