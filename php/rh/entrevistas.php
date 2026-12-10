@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
+require_once __DIR__ . '/../_invitaciones.php';     // correo al candidato
 
 const ESTATUS_VALIDOS = ['Programada', 'Realizada', 'Cancelada', 'No asistio'];
 
@@ -46,6 +47,22 @@ function limpiarDatos(array $in): array
         $d['observaciones'] = null;
     }
     return $d;
+}
+
+/** Campos de la invitación por correo (php/_invitaciones.php), a partir de los datos ya validados de la entrevista. */
+function invitacionDe(mysqli $c, array $in, array $d): array
+{
+    return limpiarInvitacion($c, $in, [
+        'presencial' => $d['modalidad'] === 'Presencial', 'enlace' => $d['enlace'],
+        'fecha' => $d['fecha'], 'hora' => $d['hora'], 'estatus' => $d['estatus'],
+    ], false);
+}
+
+/** Responsable elegido en el formulario (alguien con el módulo RH). Si no llega o no es válido, se queda $siNo. */
+function responsableDe(mysqli $c, array $in, int $siNo): int
+{
+    $id = (int)($in['responsable_id'] ?? 0);
+    return $id > 0 && empleadosConModulo($c, MOD_RH, $id) !== [] ? $id : $siNo;
 }
 
 function existeEntrevista(mysqli $c, int $id): bool
@@ -116,6 +133,19 @@ try {
 
     /* ---------- LISTAR (con el nombre del candidato) ---------- */
     if ($metodo === 'GET') {
+        // Opciones del formulario: responsables (equipo de RH) y dirección de las instalaciones
+        if (isset($_GET['opciones'])) {
+            responder(200, ['ok' => true, 'data' => [
+                'responsables' => array_map(
+                    static fn(array $e): array => ['id' => (int)$e['id_empleado'], 'nombre' => trim($e['nombre'] . ' ' . $e['apellido_paterno'])],
+                    empleadosConModulo($conexion, MOD_RH)
+                ),
+                'usuario_id' => (int)$sesion['id'],
+                'direccion'  => direccionEmpresa($conexion) ?? '',
+            ]]);
+        }
+
+        $envios = ultimosEnvios($conexion, 'entrevista');
         $res = $conexion->query(
             "SELECT a.id_agenda AS id,
                     CASE WHEN a.id_trainee IS NOT NULL THEN 'Trainee' ELSE 'JCF' END AS tipo,
@@ -123,22 +153,30 @@ try {
                     CASE WHEN a.id_trainee IS NOT NULL
                          THEN CONCAT(t.nombre, ' ', t.apellidos)
                          ELSE CONCAT(j.nombre, ' ', j.apellidos) END AS candidato_nombre,
+                    COALESCE(t.activo, j.activo, 1) AS candidato_activo,
                     a.numero_filtro AS filtro,
                     a.fecha_entrevista AS fecha,
                     TIME_FORMAT(a.hora_entrevista, '%H:%i') AS hora,
                     a.modalidad,
                     a.liga_sesion AS enlace,
                     a.estatus,
-                    a.observaciones
+                    a.observaciones,
+                    a.correo_invitado, a.ubicacion, a.indicaciones,
+                    a.id_usuario_responsable AS responsable_id,
+                    CONCAT(e.nombre, ' ', e.apellido_paterno) AS responsable
              FROM agenda_entrevistas a
              LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
              LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+             LEFT JOIN empleados e ON e.id_empleado = a.id_usuario_responsable
              ORDER BY a.fecha_entrevista, a.hora_entrevista"
         );
-        $filas = array_map(static function (array $f): array {
+        $filas = array_map(static function (array $f) use ($envios): array {
             $f['id'] = (int)$f['id'];
+            $f['responsable_id'] = (int)$f['responsable_id'];
+            $f['envio'] = $envios[$f['id']] ?? null;   // último correo enviado (o que falló)
             $f['candidato_id'] = (int)$f['candidato_id'];
             $f['filtro'] = (int)$f['filtro'];
+            $f['candidato_activo'] = (int)$f['candidato_activo'];   // sql/010: 0 = candidato inactivo
             return $f;
         }, $res->fetch_all(MYSQLI_ASSOC));
 
@@ -185,23 +223,28 @@ try {
             $idTrainee = $tipo === 'Trainee' ? $candidatoId : null;
             $idPjcf    = $tipo === 'JCF' ? $candidatoId : null;
             $usuario   = (int)$sesion['id'];
+            $inv = invitacionDe($conexion, $in, $d);
+            $responsable = responsableDe($conexion, $in, $usuario);
 
             $st = $conexion->prepare(
                 'INSERT INTO agenda_entrevistas
                     (id_trainee, id_pjcf, numero_filtro, fecha_entrevista, hora_entrevista,
-                     modalidad, liga_sesion, estatus, observaciones, id_usuario_responsable)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                     modalidad, liga_sesion, estatus, observaciones, id_usuario_responsable,
+                     correo_invitado, ubicacion, indicaciones)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->bind_param(
-                'iiissssssi',
+                'iiissssssisss',
                 $idTrainee, $idPjcf, $numeroFiltro, $d['fecha'], $d['hora'],
-                $d['modalidad'], $d['enlace'], $d['estatus'], $d['observaciones'], $usuario
+                $d['modalidad'], $d['enlace'], $d['estatus'], $d['observaciones'], $responsable,
+                $inv['correo_invitado'], $inv['ubicacion'], $inv['indicaciones']
             );
             $st->execute();
             $nuevoId = (int)$conexion->insert_id;
             avisarEntrevista($conexion, $nuevoId, 'Nueva entrevista programada');
             bitacora($conexion, 'INSERT', $nuevoId, "Entrevista programada ({$tipo} #{$candidatoId}, filtro {$numeroFiltro}) el {$d['fecha']} {$d['hora']}");
-            responder(201, ['ok' => true, 'data' => ['id' => $nuevoId]]);
+            $correo = $inv['enviar'] ? enviarInvitacion($conexion, 'entrevista', $nuevoId, $usuario) : null;
+            responder(201, ['ok' => true, 'data' => ['id' => $nuevoId, 'correo' => $correo]]);
 
         /* ---------- ACTUALIZAR (el candidato no se puede cambiar) ---------- */
         case 'actualizar':
@@ -210,19 +253,23 @@ try {
                 responder(404, ['ok' => false, 'error' => 'La entrevista no existe.']);
             }
             $d = limpiarDatos($in);
-            $antes = $conexion->prepare("SELECT fecha_entrevista, TIME_FORMAT(hora_entrevista, '%H:%i') AS hora, estatus FROM agenda_entrevistas WHERE id_agenda = ?");
+            $inv = invitacionDe($conexion, $in, $d);
+            $antes = $conexion->prepare("SELECT id_usuario_responsable, fecha_entrevista, TIME_FORMAT(hora_entrevista, '%H:%i') AS hora, estatus FROM agenda_entrevistas WHERE id_agenda = ?");
             $antes->bind_param('i', $id);
             $antes->execute();
             $previa = $antes->get_result()->fetch_assoc();
+            $responsable = responsableDe($conexion, $in, (int)$previa['id_usuario_responsable']);
             $st = $conexion->prepare(
                 'UPDATE agenda_entrevistas
                  SET fecha_entrevista = ?, hora_entrevista = ?, modalidad = ?,
-                     liga_sesion = ?, estatus = ?, observaciones = ?
+                     liga_sesion = ?, estatus = ?, observaciones = ?,
+                     correo_invitado = ?, ubicacion = ?, indicaciones = ?, id_usuario_responsable = ?
                  WHERE id_agenda = ?'
             );
             $st->bind_param(
-                'ssssssi',
-                $d['fecha'], $d['hora'], $d['modalidad'], $d['enlace'], $d['estatus'], $d['observaciones'], $id
+                'sssssssssii',
+                $d['fecha'], $d['hora'], $d['modalidad'], $d['enlace'], $d['estatus'], $d['observaciones'],
+                $inv['correo_invitado'], $inv['ubicacion'], $inv['indicaciones'], $responsable, $id
             );
             $st->execute();
             if ($d['estatus'] === 'Cancelada' && $previa['estatus'] !== 'Cancelada') {
@@ -233,7 +280,16 @@ try {
                 avisarEntrevista($conexion, $id, 'Entrevista actualizada', $d['estatus'] !== $previa['estatus'] ? "Estado: {$d['estatus']}" : '');
             }
             bitacora($conexion, 'UPDATE', $id, "Entrevista modificada: {$d['fecha']} {$d['hora']} ({$d['estatus']})");
-            responder(200, ['ok' => true, 'data' => ['id' => $id]]);
+            $correo = $inv['enviar'] ? enviarInvitacion($conexion, 'entrevista', $id, (int)$sesion['id']) : null;
+            responder(200, ['ok' => true, 'data' => ['id' => $id, 'correo' => $correo]]);
+
+        /* ---------- ENVIAR / REENVIAR EL CORREO (botón del detalle) ---------- */
+        case 'enviar_correo':
+            $id = (int)($in['id'] ?? 0);
+            if (!existeEntrevista($conexion, $id)) {
+                responder(404, ['ok' => false, 'error' => 'La entrevista no existe.']);
+            }
+            responder(200, ['ok' => true, 'data' => ['id' => $id, 'correo' => enviarInvitacion($conexion, 'entrevista', $id, (int)$sesion['id'], true)]]);
 
         /* ---------- CAMBIAR SOLO EL ESTADO ---------- */
         case 'cambiar_estatus':
@@ -251,7 +307,9 @@ try {
             $etiqueta = ['Realizada' => 'Entrevista realizada', 'Cancelada' => 'Entrevista cancelada', 'No asistio' => 'El candidato no asistió'][$estatus] ?? 'Entrevista actualizada';
             avisarEntrevista($conexion, $id, $etiqueta, "Estado: {$estatus}");
             bitacora($conexion, 'UPDATE', $id, "Cambio de estado de la entrevista a {$estatus}");
-            responder(200, ['ok' => true, 'data' => ['id' => $id]]);
+            // Si se cancela y ya se le había invitado, se le avisa
+            $correo = $estatus === 'Cancelada' ? enviarInvitacion($conexion, 'entrevista', $id, (int)$sesion['id']) : null;
+            responder(200, ['ok' => true, 'data' => ['id' => $id, 'correo' => $correo]]);
 
         default:
             responder(400, ['ok' => false, 'error' => 'Acción no reconocida.']);

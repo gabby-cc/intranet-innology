@@ -18,6 +18,11 @@
      `id_empleado_solicitante` (el solicitante de un ticket nuevo es, por defecto, el usuario con sesión activa).
    - Ejecútalos desde phpMyAdmin (pestaña SQL o Importar) para que los acentos lleguen bien. Si usas la consola de
      MySQL, agrega `--default-character-set=utf8mb4`.
+   - `sql/010_rh_activo.sql`, `sql/011_asistencia_jcf.sql` y `sql/012_checador_jcf.sql` → **obligatorios** para RH (activo/inactivo,
+     asistencia de los JCF e importación del checador).
+   - `sql/013_invitaciones_correo.sql` y `sql/014_correo_reuniones.sql` → **obligatorios**: invitaciones por correo de entrevistas y reuniones.
+   - `sql/015_redes_sociales_multiples.sql` → **obligatorio** para Comercial: varias redes sociales por cliente y alianza.
+   - `sql/016_paises_multiples.sql` → **obligatorio** para Comercial: varios países por cliente y alianza.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
    correo existe, en qué formato está guardada la contraseña, si el estatus permite entrar y si su rol tiene módulos. Con `APP_DEBUG = true`,
@@ -40,6 +45,12 @@ quienes tienen el módulo Administración. La respuesta es la misma exista o no 
 - Aviso en la campana: siempre. **Correo** a los administradores: solo si se llena el SMTP en la tabla `configuracion`
   (`smtp_host`, `smtp_puerto` —465 SSL o 587 STARTTLS—, `smtp_usuario`, `smtp_password`). Con Gmail hay que usar una
   "contraseña de aplicación". Si `smtp_host` está vacío no se envía correo y todo lo demás funciona igual.
+
+### Correos (invitaciones a entrevistas y reuniones)
+
+Para que la intranet pueda enviar correos, copia `php/correo_config.example.php` como `php/correo_config.php` y llénalo (ese archivo
+lleva la contraseña y no se sube a Git). Sin él todo funciona, pero al programar una cita avisa que no hay cuenta de correo.
+`direccion_empresa` es la dirección que se propone en las citas presenciales. Cada envío queda en `invitaciones_correo`.
 
 ## Quién puede qué lo decide la base de datos
 

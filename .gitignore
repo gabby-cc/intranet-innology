@@ -4,3 +4,6 @@ storage/*
 
 # Datos de conexión de cada entorno: no se suben a Git (cada quien crea el suyo desde conexion.example.php)
 php/conexion.php
+
+# Cuenta de correo (lleva la contraseña): cada quien crea el suyo desde correo_config.example.php
+php/correo_config.php

@@ -1,5 +1,6 @@
 import { EntrevistaModel } from '../models/EntrevistaModel.js';
 import { EntrevistaView, hoyISO } from '../views/EntrevistaView.js';
+import { avisarCorreo, confirmarReenvio } from '../../invitacionCorreo.js';
 
 const POR_PAGINA = 6;
 const aISO = (d) => d.toLocaleDateString('en-CA');
@@ -12,6 +13,11 @@ export class EntrevistaController {
         this.model = new EntrevistaModel();
         this.view = new EntrevistaView();
         this.obtenerCandidatos = obtenerCandidatos;
+        this.opciones = { responsables: [], usuario_id: 0, direccion: '' };
+
+        // Correo de un candidato: el de su expediente o, si no tiene, el último que se usó para invitarlo
+        this.view.correoDe = (tipo, id) => this.obtenerCandidatos(tipo, id).find((c) => c.id === Number(id))?.correo
+            || this.model.deCandidato(tipo, id).find((e) => e.correo_invitado)?.correo_invitado || '';
 
         this.mes = new Date();
         this.pagina = 1;
@@ -45,15 +51,18 @@ export class EntrevistaController {
             editar: () => this.editarDesdeDetalle(),
             realizada: () => this.cambiarEstatus('Realizada'),
             cancelar: () => this.cambiarEstatus('Cancelada'),
+            correo: () => this.enviarCorreo(),
         });
         v.alGuardar(() => this.guardar());
-        v.alCambiarTipo((tipo) => v.llenarCandidatos(this.obtenerCandidatos(tipo)));
+        v.alCambiarTipo((tipo) => { v.llenarCandidatos(this.obtenerCandidatos(tipo)); v.inv.ponerContacto(); });
     }
 
     async cargar() {
         try {
             await this.model.cargar();
             this.refrescar();
+            this.opciones = await this.model.opciones();
+            this.view.inv.direccion = this.opciones.direccion;
         } catch (error) {
             this.view.mostrarError(error.message);
             this.view.renderCalendario(this.mes, () => []);
@@ -136,26 +145,48 @@ export class EntrevistaController {
     async cambiarEstatus(estatus) {
         const e = this.model.obtener(this.detalleId);
         if (!e) return;
-        if (estatus === 'Cancelada' && !confirm(`¿Cancelar la entrevista de ${e.candidato_nombre}?`)) return;
+        if (estatus === 'Cancelada' && !confirm(`¿Cancelar la entrevista de ${e.candidato_nombre}?${e.envio ? '\n\nSi ya se le había invitado, se le avisará por correo.' : ''}`)) return;
         try {
-            await this.model.cambiarEstatus(e.id, estatus);
+            const { correo } = await this.model.cambiarEstatus(e.id, estatus);
             this.refrescar();
             this.verDetalle(e.id);   // se vuelve a mostrar con el estado actualizado
+            avisarCorreo(correo);
         } catch (err) {
             alert('No se pudo cambiar el estado: ' + err.message);
+        }
+    }
+
+    // Botón "Enviar / Reenviar correo" del detalle
+    async enviarCorreo() {
+        const e = this.model.obtener(this.detalleId);
+        if (!e || !confirmarReenvio(e.envio)) return;
+        const boton = document.getElementById('btn-entrevista-correo');
+        boton.disabled = true;
+        boton.textContent = 'Enviando…';
+        try {
+            const { correo } = await this.model.enviarCorreo(e.id);
+            avisarCorreo(correo, { guardado: false });
+        } catch (err) {
+            alert('No se pudo enviar el correo: ' + err.message);
+        } finally {
+            boton.disabled = false;
+            this.verDetalle(e.id);
         }
     }
 
     /* ---------- Modal de captura ---------- */
     nueva({ fecha = null, tipo = 'Trainee', candidatoId = null } = {}) {
         this.editandoId = null;
-        this.view.abrirModalNueva({ fecha, tipo, candidatos: this.obtenerCandidatos(tipo), candidatoId });
+        this.view.llenarResponsables(this.opciones.responsables, { id: this.opciones.usuario_id, nombre: 'Yo' });
+        // Solo candidatos activos; si se programa desde el expediente de un inactivo, ese también se incluye
+        this.view.abrirModalNueva({ fecha, tipo, candidatos: this.obtenerCandidatos(tipo, candidatoId), candidatoId });
     }
 
     editar(id) {
         const entrevista = this.model.obtener(id);
         if (!entrevista) return;
         this.editandoId = entrevista.id;
+        this.view.llenarResponsables(this.opciones.responsables, { id: entrevista.responsable_id, nombre: entrevista.responsable || 'Responsable actual' });
         this.view.abrirModalEditar(entrevista);
     }
 
@@ -178,7 +209,11 @@ export class EntrevistaController {
         if (d.modalidad === 'Online' && d.enlace && !/^https?:\/\//i.test(d.enlace)) {
             return 'El enlace debe empezar con https://';
         }
-        return null;
+        return this.view.inv.validar(d, {
+            presencial: d.modalidad === 'Presencial',
+            enlace: d.enlace,
+            vigente: d.estatus === 'Programada' && d.fecha >= hoyISO(),
+        });
     }
 
     async guardar() {
@@ -188,9 +223,11 @@ export class EntrevistaController {
 
         this.view.bloquearGuardar(true);
         try {
-            if (this.editandoId) await this.model.actualizar(this.editandoId, datos);
-            else await this.model.crear(datos);
+            const { correo } = this.editandoId
+                ? await this.model.actualizar(this.editandoId, datos)
+                : await this.model.crear(datos);
             this.cerrarModal();
+            avisarCorreo(correo);
 
             // Se muestra el mes de la entrevista guardada
             const [anio, mes] = datos.fecha.split('-').map(Number);

@@ -3,6 +3,7 @@ import {
     $, esc, formatearFecha, formatearFechaHora, hoyISO, claseStatus,
     llenarSelect, pintarPaginacion, abrirOverlay, cerrarOverlay, asegurarOpcion,
 } from './util.js';
+import { SelectorMultiple } from './SelectorMultiple.js';
 
 const ICONO_OJO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
 
@@ -27,18 +28,21 @@ export class AlianzaView {
         this.campos = {
             empresa: $('alianza-empresa'),
             id_tipo_alianza: $('alianza-tipo'),
-            id_pais: $('alianza-pais'),
             estado_region: $('alianza-estado-region'),
             sitio_web: $('alianza-sitio-web'),
             contacto_nombre: $('alianza-contacto'),
+            contacto_correo: $('alianza-contacto-correo'),
             cargo: $('alianza-cargo'),
-            id_red_social: $('alianza-red-social'),
             fecha: $('alianza-fecha'),
             id_status_comercial: $('alianza-status'),
             id_intento: $('alianza-intento'),
             comentario: $('alianza-comentario'),
             observaciones: $('alianza-observaciones'),
         };
+
+        // Países y redes sociales: se pueden elegir varios
+        this.paises = new SelectorMultiple($('alianza-paises'), { vacio: 'Selecciona uno o varios países', etiqueta: 'Países' });
+        this.redes = new SelectorMultiple($('alianza-redes'), { vacio: 'Selecciona una o varias redes sociales', etiqueta: 'Redes sociales' });
 
         this.tabs = document.querySelectorAll('.aexp-tab');
         this.tabs.forEach((t) => t.addEventListener('click', () => this.activarPestana(t.dataset.tab)));
@@ -54,8 +58,8 @@ export class AlianzaView {
 
         const c = this.campos;
         llenarSelect(c.id_tipo_alianza, cat.activos('tipos_alianza', 'alianzas'), 'Selecciona un tipo');
-        llenarSelect(c.id_pais, cat.activos('paises', 'alianzas'), 'Selecciona un país');
-        llenarSelect(c.id_red_social, cat.activos('redes', 'alianzas'), 'Selecciona una red social');
+        this.paises.opciones(cat.activos('paises', 'alianzas'));
+        this.redes.opciones(cat.activos('redes', 'alianzas'));
         llenarSelect(c.id_status_comercial, cat.activos('status', 'alianzas'), 'Sin estado');
         llenarSelect(c.id_intento, cat.activos('intentos', 'alianzas'), 'Sin intento');
         llenarSelect($('seg-alianza-intento'), cat.activos('intentos', 'alianzas'), 'Intento (opcional)');
@@ -128,8 +132,8 @@ export class AlianzaView {
                 <td>${esc(c.tipo || '-')}</td>
                 <td>${esc(c.contacto_nombre || '-')}</td>
                 <td>${esc(c.cargo || '-')}</td>
-                <td>${esc(c.pais || '-')}</td>
-                <td>${esc(c.red_social || '-')}</td>
+                <td style="white-space: normal; min-width: 110px;">${esc(c.pais || '-')}</td>
+                <td style="white-space: normal; min-width: 130px;">${esc(c.red_social || '-')}</td>
                 <td>${c.status ? `<span class="${claseStatus(c.status)}">${esc(c.status)}</span>` : '-'}</td>
                 <td>${c.intento ? `<span class="badge-intento">${esc(c.intento)}</span>` : '-'}</td>
                 <td>
@@ -158,6 +162,8 @@ export class AlianzaView {
         this.asegurarOpciones(alianza);
         Object.values(c).forEach((el) => { if (el) el.value = ''; });
 
+        this.paises.poner(alianza?.paises || []);
+        this.redes.poner(alianza?.redes || []);
         c.fecha.value = hoyISO();
         $('alianza-numero').value = alianza ? (alianza.numero_registro || '') : 'Se genera automáticamente';
 
@@ -181,6 +187,8 @@ export class AlianzaView {
     leerFormulario() {
         const datos = {};
         Object.entries(this.campos).forEach(([k, el]) => { datos[k] = (el?.value || '').trim(); });
+        datos.paises = this.paises.valores();
+        datos.redes = this.redes.valores();
         return datos;
     }
 
@@ -205,6 +213,7 @@ export class AlianzaView {
 
         poner('aexp-d-contacto', c.contacto_nombre || '-');
         poner('aexp-d-cargo', c.cargo || '-');
+        poner('aexp-d-correo', c.contacto_correo || '-');
         poner('aexp-d-red', c.red_social || '-');
 
         poner('aexp-d-fecha', formatearFecha(c.fecha));
@@ -301,8 +310,6 @@ export class AlianzaView {
     asegurarOpciones(registro) {
         [
             ['id_tipo_alianza', 'tipo'],
-            ['id_pais', 'pais'],
-            ['id_red_social', 'red_social'],
             ['id_status_comercial', 'status'],
             ['id_intento', 'intento'],
         ].forEach(([campo, nombre]) => asegurarOpcion(this.campos[campo], registro?.[campo], registro?.[nombre]));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
+require_once __DIR__ . '/../_invitaciones.php';     // correo de contacto (sql/013)
 
 /* ---------- Validación y limpieza de los datos que llegan del formulario ---------- */
 function limpiarDatos(array $in): array
@@ -21,8 +22,11 @@ function limpiarDatos(array $in): array
         'carrera'          => $v('carrera'),
         'estatus'          => $v('estatus') ?: 'Pendiente',
         'observaciones'    => $v('observaciones'),
+        // Activo / Inactivo (sql/010). Si no llega, se considera activo.
+        'activo'           => $v('activo') === '0' ? 0 : 1,
     ];
 
+    correoOpcional($in, 'correo');   // si lo escribieron, que sea válido (se guarda con guardarCorreoContacto)
     if ($d['nombre'] === '' || $d['apellidos'] === '') {
         throw new InvalidArgumentException('Nombre y apellidos son obligatorios.');
     }
@@ -85,14 +89,15 @@ try {
     /* ---------- LISTAR ---------- */
     if ($metodo === 'GET') {
         $res = $conexion->query(
-            'SELECT id_trainee AS id, nombre, apellidos, telefono, fecha_nacimiento, direccion,
-                    turno, universidad, carrera, estatus, observaciones,
+            'SELECT id_trainee AS id, nombre, apellidos, telefono, correo, fecha_nacimiento, direccion,
+                    turno, universidad, carrera, estatus, activo, observaciones,
                     DATE(fecha_registro) AS fecha_registro
              FROM trainees
              ORDER BY id_trainee DESC'
         );
         $filas = array_map(static function (array $f): array {
             $f['id'] = (int)$f['id'];
+            $f['activo'] = (int)$f['activo'];
             return $f;
         }, $res->fetch_all(MYSQLI_ASSOC));
 
@@ -115,16 +120,17 @@ try {
             $d = limpiarDatos($in);
             $st = $conexion->prepare(
                 'INSERT INTO trainees (nombre, apellidos, telefono, fecha_nacimiento, direccion,
-                                       turno, universidad, carrera, estatus, observaciones)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                                       turno, universidad, carrera, estatus, observaciones, activo)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->bind_param(
-                'ssssssssss',
+                'ssssssssssi',
                 $d['nombre'], $d['apellidos'], $d['telefono'], $d['fecha_nacimiento'], $d['direccion'],
-                $d['turno'], $d['universidad'], $d['carrera'], $d['estatus'], $d['observaciones']
+                $d['turno'], $d['universidad'], $d['carrera'], $d['estatus'], $d['observaciones'], $d['activo']
             );
             $st->execute();
             $nuevoId = (int)$conexion->insert_id;
+            guardarCorreoContacto($conexion, 'trainees', 'id_trainee', 'correo', $nuevoId, $in);
             bitacora($conexion, 'INSERT', $nuevoId, "Se registró al trainee {$d['nombre']} {$d['apellidos']}");
             responder(201, ['ok' => true, 'data' => ['id' => $nuevoId]]);
 
@@ -138,16 +144,18 @@ try {
             $st = $conexion->prepare(
                 'UPDATE trainees
                  SET nombre = ?, apellidos = ?, telefono = ?, fecha_nacimiento = ?, direccion = ?,
-                     turno = ?, universidad = ?, carrera = ?, estatus = ?, observaciones = ?
+                     turno = ?, universidad = ?, carrera = ?, estatus = ?, observaciones = ?, activo = ?
                  WHERE id_trainee = ?'
             );
             $st->bind_param(
-                'ssssssssssi',
+                'ssssssssssii',
                 $d['nombre'], $d['apellidos'], $d['telefono'], $d['fecha_nacimiento'], $d['direccion'],
-                $d['turno'], $d['universidad'], $d['carrera'], $d['estatus'], $d['observaciones'], $id
+                $d['turno'], $d['universidad'], $d['carrera'], $d['estatus'], $d['observaciones'], $d['activo'], $id
             );
             $st->execute();
-            bitacora($conexion, 'UPDATE', $id, "Se actualizaron los datos de {$d['nombre']} {$d['apellidos']}");
+            guardarCorreoContacto($conexion, 'trainees', 'id_trainee', 'correo', $id, $in);
+            bitacora($conexion, 'UPDATE', $id, "Se actualizaron los datos de {$d['nombre']} {$d['apellidos']}"
+                . ($d['activo'] ? '' : ' (inactivo)'));
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 
         /* ---------- CAMBIAR SOLO EL ESTADO ---------- */
@@ -164,6 +172,19 @@ try {
             $st->bind_param('si', $estatus, $id);
             $st->execute();
             bitacora($conexion, 'UPDATE', $id, "Cambio de estado a {$estatus}");
+            responder(200, ['ok' => true, 'data' => ['id' => $id]]);
+
+        /* ---------- CAMBIAR SOLO ACTIVO / INACTIVO (desde el expediente, sql/010) ---------- */
+        case 'cambiar_activo':
+            $id = (int)($in['id'] ?? 0);
+            $activo = (string)($in['activo'] ?? '') === '0' ? 0 : 1;
+            if (!existe($conexion, $id)) {
+                responder(404, ['ok' => false, 'error' => 'El trainee no existe.']);
+            }
+            $st = $conexion->prepare('UPDATE trainees SET activo = ? WHERE id_trainee = ?');
+            $st->bind_param('ii', $activo, $id);
+            $st->execute();
+            bitacora($conexion, 'UPDATE', $id, 'Se marcó como ' . ($activo ? 'activo' : 'inactivo'));
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 
         default:

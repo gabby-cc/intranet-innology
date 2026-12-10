@@ -29,7 +29,7 @@ export class JcfController {
         v.alClicTabla((accion, id) => { if (accion === 'ver') this.mostrarExpediente(id); });
         v.alVolver(() => this.volver());
         v.alEditarExpediente(() => this.editarDesdeExpediente());
-        v.alCambiarEstatusExpediente((estatus) => this.cambiarEstatus(estatus));
+        v.alCambiarActivoExpediente((activo) => this.cambiarActivo(activo));
     }
 
     async cargar() {
@@ -42,14 +42,15 @@ export class JcfController {
     }
 
     refrescar() {
-        const filtrados = this.model.filtrar(this.view.obtenerFiltros());
+        const filtros = this.view.obtenerFiltros();
+        const filtrados = this.model.filtrar(filtros);
         const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
         if (this.pagina > totalPaginas) this.pagina = totalPaginas;
 
         const inicio = (this.pagina - 1) * POR_PAGINA;
         const fin = inicio + POR_PAGINA;
 
-        this.view.renderContadores(this.model.contarPorEstatus());
+        this.view.renderContadores(this.model.contarPorEstatus(filtros.activo));
         this.view.renderTabla(filtrados.slice(inicio, fin));
         this.view.renderPaginacion(
             {
@@ -85,6 +86,7 @@ export class JcfController {
         try {
             if (this.editandoId) await this.model.actualizar(this.editandoId, datos);
             else await this.model.crear(datos);
+            window.dispatchEvent(new Event('rhActivoCambiado'));   // por si cambió Activo / Inactivo
 
             this.cerrarModal();
             this.pagina = 1;
@@ -126,12 +128,13 @@ export class JcfController {
         this.view.abrirModal(joven);
     }
 
-    async cambiarEstatus(estatus) {
+    async cambiarActivo(activo) {
         if (!this.expedienteId) return;
         try {
-            await this.model.cambiarEstatus(this.expedienteId, estatus);
+            await this.model.cambiarActivo(this.expedienteId, activo);
+            window.dispatchEvent(new Event('rhActivoCambiado'));   // Entrevistas y Horas se recargan
         } catch (e) {
-            alert('No se pudo cambiar el estado: ' + e.message);
+            alert('No se pudo cambiar Activo / Inactivo: ' + e.message);
         }
         const j = this.model.obtener(this.expedienteId);
         if (j) this.view.renderExpediente(j);

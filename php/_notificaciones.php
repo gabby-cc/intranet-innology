@@ -32,6 +32,7 @@ const VISTA_POR_TABLA = [
     'pjcf'                    => 'view-rh-jcf',
     'agenda_entrevistas'      => 'view-rh-entrevistas',
     'registro_horas_trainee'  => 'view-rh-horas',
+    'asistencia_jcf'          => 'view-rh-horas',
     'plantillas_documento'    => 'view-rh-documentos',
     'documentos_cv'           => 'view-rh-documentos',
     'cartera_clientes'        => 'view-com-clientes',

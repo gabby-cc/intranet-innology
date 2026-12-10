@@ -18,7 +18,7 @@ export class ClienteModel {
         const buscar = texto.toLowerCase().trim();
         return this.lista.filter((c) => {
             if (buscar && !`${c.empresa} ${c.contacto_nombre || ''}`.toLowerCase().includes(buscar)) return false;
-            if (pais && String(c.id_pais) !== pais) return false;
+            if (pais && !c.paises.some((p) => String(p.id) === pais)) return false;
             if (giro && String(c.id_giro) !== giro) return false;
             if (status && String(c.id_status_comercial) !== status) return false;
             if (erp && String(c.id_erp) !== erp) return false;

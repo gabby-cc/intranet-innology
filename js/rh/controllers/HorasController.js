@@ -3,7 +3,12 @@ import { HorasView } from '../views/HorasView.js';
 import { leerExcelChecador } from '../checadorParser.js';
 
 export class HorasController {
-    constructor({ obtenerTrainees }) {
+    /*
+     * obtenerJovenes, existeAsistencia(jovenId, fecha) y alImportarJcf(ultimaFecha): el Excel del checador también trae
+     * a los jóvenes JCF; de ellos solo se guarda la asistencia (AsistenciaJcfController), sin contar horas.
+     */
+    constructor({ obtenerTrainees, obtenerJovenes = () => [], existeAsistencia = () => false, alImportarJcf = () => {} }) {
+        Object.assign(this, { obtenerJovenes, existeAsistencia, alImportarJcf });
         this.model = new HorasModel();
         this.view = new HorasView();
         this.obtenerTrainees = obtenerTrainees;
@@ -34,9 +39,9 @@ export class HorasController {
         v.alClicImportar(() => { this.importacion = null; v.abrirImportacion(); });
         v.alCerrarImportacion(() => this.cerrarImportacion());
         v.alElegirArchivo((archivo) => this.abrirArchivo(archivo));
-        v.alCambiarAsignacion((idChecador, traineeId) => {
+        v.alCambiarAsignacion((idChecador, personaId, tipo) => {
             if (!this.importacion) return;
-            this.importacion.mapa[idChecador] = traineeId;
+            this.importacion[tipo === 'jcf' ? 'mapaJcf' : 'mapa'][idChecador] = personaId;
             this.pintarVistaPrevia();
         });
         v.alConfirmarImportacion(() => this.confirmarImportacion());
@@ -71,16 +76,17 @@ export class HorasController {
         this.view.actualizarPanel(filtrados, this.model.resumen(filtrados), this.model.deTrainee(id).length > 0);
     }
 
+    // obtenerTrainees(id) da solo los activos; con id incluye también a ese trainee aunque esté inactivo
     nuevo(traineeId = null) {
         this.editandoId = null;
-        this.view.abrirModal({ trainees: this.obtenerTrainees(), traineeId });
+        this.view.abrirModal({ trainees: this.obtenerTrainees(traineeId), traineeId });
     }
 
     editar(id) {
         const registro = this.model.obtener(id);
         if (!registro) return;
         this.editandoId = registro.id;
-        this.view.abrirModal({ trainees: this.obtenerTrainees(), registro });
+        this.view.abrirModal({ trainees: this.obtenerTrainees(registro.trainee_id), registro });
     }
 
     cerrarModal() {
@@ -138,13 +144,22 @@ export class HorasController {
         try {
             const resultado = await leerExcelChecador(archivo);
             const trainees = this.obtenerTrainees();
+            const jovenes = this.obtenerJovenes();
 
-            this.importacion = { archivo: archivo.name, ...resultado, mapa: {} };
+            this.importacion = { archivo: archivo.name, ...resultado, mapa: {}, mapaJcf: {} };
             resultado.empleados.forEach((emp) => {
                 const guardado = this.model.mapa[emp.id];
                 this.importacion.mapa[emp.id] = (guardado && trainees.some((t) => t.id === guardado))
                     ? guardado
                     : this.buscarTraineePorNombre(emp.nombre, trainees);
+
+                // Joven JCF: el que se usó la última vez, o por nombre (el del checador o, si no alcanza, el del Trainee elegido)
+                const guardadoJcf = this.model.mapaJcf?.[emp.id];
+                const trainee = trainees.find((t) => t.id === this.importacion.mapa[emp.id]);
+                this.importacion.mapaJcf[emp.id] = (guardadoJcf && jovenes.some((j) => j.id === guardadoJcf))
+                    ? guardadoJcf
+                    : this.buscarTraineePorNombre(emp.nombre, jovenes)
+                        || (trainee ? this.buscarTraineePorNombre(trainee.nombre, jovenes) : 0);
             });
 
             this.view.mostrarPaso2(
@@ -156,8 +171,7 @@ export class HorasController {
                     totalRegistros: resultado.empleados.reduce((a, e) => a + e.registros.length, 0),
                 },
                 resultado.empleados,
-                trainees,
-                this.importacion.mapa
+                { trainees, jovenes, mapa: this.importacion.mapa, mapaJcf: this.importacion.mapaJcf }
             );
             this.pintarVistaPrevia();
         } catch (e) {
@@ -167,9 +181,23 @@ export class HorasController {
 
     construirRegistrosImportados() {
         const trainees = this.obtenerTrainees();
+        const jovenes = this.obtenerJovenes();
         const lista = [];
 
         this.importacion.empleados.forEach((emp) => {
+            // JCF: solo la primera marca del día (su hora de entrada)
+            const joven = jovenes.find((j) => j.id === this.importacion.mapaJcf[emp.id]);
+            if (joven) {
+                emp.registros.forEach((r) => lista.push({
+                    tipo: 'JCF',
+                    joven_id: joven.id,
+                    nombre: joven.nombre,
+                    fecha: r.fecha,
+                    entrada: r.marcas[0],
+                    duplicado: this.existeAsistencia(joven.id, r.fecha),
+                }));
+            }
+
             const traineeId = this.importacion.mapa[emp.id];
             const trainee = trainees.find((t) => t.id === traineeId);
             if (!trainee) return;
@@ -183,7 +211,8 @@ export class HorasController {
 
                 lista.push({
                     trainee_id: traineeId,
-                    trainee_nombre: trainee.nombre,
+                    tipo: 'Trainee',
+                    nombre: trainee.nombre,
                     fecha: r.fecha,
                     entrada,
                     salida,
@@ -192,7 +221,7 @@ export class HorasController {
                 });
             });
         });
-        return lista.sort((a, b) => a.trainee_nombre.localeCompare(b.trainee_nombre) || a.fecha.localeCompare(b.fecha));
+        return lista.sort((a, b) => a.tipo.localeCompare(b.tipo) || a.nombre.localeCompare(b.nombre) || a.fecha.localeCompare(b.fecha));
     }
 
     pintarVistaPrevia() {
@@ -200,9 +229,10 @@ export class HorasController {
         const nuevos = lista.filter((r) => !r.duplicado);
         this.view.renderVistaPrevia(lista, {
             nuevos: nuevos.length,
-            incompletos: nuevos.filter((r) => !r.salida).length,
+            nuevosJcf: nuevos.filter((r) => r.tipo === 'JCF').length,
+            incompletos: nuevos.filter((r) => r.tipo === 'Trainee' && !r.salida).length,
             duplicados: lista.length - nuevos.length,
-            sinAsignar: this.importacion.empleados.filter((e) => !this.importacion.mapa[e.id]).length,
+            sinAsignar: this.importacion.empleados.filter((e) => !this.importacion.mapa[e.id] && !this.importacion.mapaJcf[e.id]).length,
         });
     }
 
@@ -216,24 +246,31 @@ export class HorasController {
         const nuevos = this.construirRegistrosImportados().filter((r) => !r.duplicado);
         if (nuevos.length === 0) { alert('No hay registros nuevos para guardar.'); return; }
 
-        const registros = nuevos.map(({ trainee_id, fecha, entrada, salida, observaciones }) =>
+        const nuevosTrainee = nuevos.filter((r) => r.tipo === 'Trainee');
+        const nuevosJcf = nuevos.filter((r) => r.tipo === 'JCF');
+        const registros = nuevosTrainee.map(({ trainee_id, fecha, entrada, salida, observaciones }) =>
             ({ trainee_id, fecha, entrada, salida, observaciones }));
         const mapa = Object.entries(this.importacion.mapa)
             .filter(([, traineeId]) => traineeId)
             .map(([idChecador, traineeId]) => ({ id_checador: idChecador, trainee_id: traineeId }));
+        const registros_jcf = nuevosJcf.map(({ joven_id, fecha, entrada }) => ({ joven_id, fecha, entrada }));
+        const mapa_jcf = Object.entries(this.importacion.mapaJcf)
+            .filter(([, jovenId]) => jovenId)
+            .map(([idChecador, jovenId]) => ({ id_checador: idChecador, joven_id: jovenId }));
 
         this.view.bloquearConfirmar(true);
         try {
-            const r = await this.model.importar(registros, mapa);
-            const incompletos = nuevos.filter((x) => !x.salida).length;
+            const r = await this.model.importar({ registros, mapa, registros_jcf, mapa_jcf });
+            const incompletos = nuevosTrainee.filter((x) => !x.salida).length;
             this.cerrarImportacion();
             this.refrescar();
+            if (nuevosJcf.length) this.alImportarJcf(nuevosJcf.map((x) => x.fecha).sort().pop());
 
             window.dispatchEvent(new CustomEvent('rhAccion', {
                 detail: { mensaje: `Se importaron ${r.insertados} registros de horas del checador (${incompletos} incompletos).`, tipo: 'horas' }
             }));
 
-            alert(`Importación lista: ${r.insertados} registros guardados (${incompletos} incompletos por revisar)` +
+            alert(`Importación lista: ${r.insertados} registros de Trainees (${incompletos} incompletos por revisar) y ${r.insertados_jcf} asistencias de JCF` +
                 (r.omitidos ? `, ${r.omitidos} omitidos por ya existir.` : '.'));
         } catch (e) {
             alert('No se pudo importar: ' + e.message);

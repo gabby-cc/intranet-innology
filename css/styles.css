@@ -86,7 +86,7 @@ body:not(.login-body) { display: flex; }
 .search-bar input:focus { background-color: #FFFFFF; border-color: #CCC; box-shadow: 0 0 0 3px rgba(0,0,0,0.02); }
 .search-bar .search-icon { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #999; width: 16px; height: 16px; pointer-events: none; }
 .search-shortcut { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); background: #FFFFFF; border: 1px solid #DDD; border-radius: 4px; padding: 2px 6px; font-size: 0.7rem; color: #888; font-weight: 500; pointer-events: none; }
-.search-results-dropdown { position: absolute; top: 110%; left: 0; width: 100%; background: #FFFFFF; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); border: 1px solid #E5E7EB; z-index: 1000; display: none; max-height: 400px; overflow-y: auto; }
+.search-results-dropdown { position: absolute; top: 110%; left: 0; width: 100%; background: #FFFFFF; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); border: 1px solid #E5E7EB; z-index: 1000; display: none; max-height: 480px; overflow-y: auto; }
 .search-results-dropdown.active { display: block; }
 .search-result-item { display: flex; align-items: center; gap: 15px; padding: 12px 20px; border-bottom: 1px solid #F3F4F6; cursor: pointer; transition: background 0.2s; }
 .search-result-item:last-child { border-bottom: none; }
@@ -94,6 +94,23 @@ body:not(.login-body) { display: flex; }
 .search-result-icon { width: 30px; height: 30px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: bold; flex-shrink: 0; }
 .search-result-icon.ticket-icon { background: #FFF0F2; color: var(--primary-red); }
 .search-result-icon.doc-icon { background: #E6F4EA; color: #1E8E3E; }
+/* Trainees / Jóvenes marcados como inactivos (sql/010) */
+/* En rojo para distinguirlos rápido de los activos */
+.badge-inactivo { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #FEE2E2; color: #B91C1C; border: 1px solid #FCA5A5; font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
+.tickets-table tr.fila-inactiva td { background: #FEF2F2; }
+.tickets-table tr.fila-inactiva td:first-child { box-shadow: inset 4px 0 0 #DC2626; }
+select.select-inactivo { border-color: #DC2626 !important; color: #B91C1C; background-color: #FEF2F2; font-weight: 600; }
+.search-result-icon.pantalla-icon { background: #F3F4F6; color: #374151; font-size: 0.95rem; }
+.search-result-icon.noticia-icon { background: #FEF3C7; color: #B45309; }
+.search-result-icon.reunion-icon { background: #E0E7FF; color: #4338CA; font-size: 0.6rem; }
+.search-result-icon.usuario-icon { background: #F3E8FF; color: #7E22CE; }
+.search-result-icon.rh-icon { background: #DBEAFE; color: #1D4ED8; }
+.search-result-icon.comercial-icon { background: #CCFBF1; color: #0F766E; }
+.search-result-item.seleccionado { background: #F3F4F6; }
+.search-result-info { min-width: 0; }
+.search-result-info strong, .search-result-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result-info span { display: block; }
+.search-header em { font-style: normal; font-weight: 500; text-transform: none; }
 .search-result-info strong { display: block; font-size: 0.9rem; color: var(--text-dark); }
 .search-result-info span { font-size: 0.75rem; color: var(--text-light); }
 .search-no-results { padding: 20px; text-align: center; color: var(--text-light); font-size: 0.9rem; }
@@ -1052,16 +1069,19 @@ body:not(.login-body) { display: flex; }
     overflow: visible !important;
 }
 
+/* Agendar reunión: el cuerpo del modal se desplaza (scroll) y la lista de participantes se abre
+   DENTRO del formulario (no flotando), así nunca queda cortada por el borde del modal. */
 #meeting-modal .modal-body {
-    overflow: visible !important;
-    max-height: none !important;
+    overflow-y: auto !important;
+}
+
+#meeting-modal .dropdown-check-list .anchor {
+    user-select: none;   /* que no se quede el texto seleccionado (azul) al hacer clic */
 }
 
 #meeting-modal .dropdown-check-list .items {
-    z-index: 9999 !important;
-    position: absolute;
-    top: 100%;
-    left: 0;
+    z-index: auto !important;
+    position: static;
     width: 100%;
     background: #FFFFFF;
     border: 1px solid #D1D5DB;
@@ -1390,3 +1410,57 @@ body:not(.login-body) { display: flex; }
     #view-inicio .noticia-fila-imagen { width: 100%; height: 180px; }
     #view-inicio .inicio-card { padding: 18px; }
 }
+
+/* ==================== REGISTRO DE HORAS (Trainees) Y ASISTENCIA (JCF) ==================== */
+.horas-tabs { display: flex; gap: 4px; border-bottom: 2px solid #E5E7EB; margin-bottom: 22px; flex-wrap: wrap; }
+.horas-tab { background: none; border: none; padding: 12px 20px; margin-bottom: -2px; font-weight: 600; font-size: 0.92rem; color: var(--text-light); border-bottom: 2px solid transparent; cursor: pointer; }
+.horas-tab.active { color: var(--primary-red); border-bottom-color: var(--primary-red); }
+.horas-acciones { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+.rango-rapido { display: flex; flex-wrap: wrap; gap: 6px; }
+.rango-rapido .btn-secondary { padding: 8px 12px; font-size: 0.82rem; }
+.jcf-horario { font-size: 0.9rem; font-weight: 600; color: var(--text-light); }
+.jcf-semana-barra { justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+.jcf-semana-nav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.jcf-semana-tabla th:not(:first-child), .jcf-semana-tabla td:not(:first-child) { text-align: center; padding-left: 6px; padding-right: 6px; }
+.jcf-semana-tabla th.hoy { color: var(--primary-red); }
+.jcf-leyenda { padding: 14px 20px; font-size: 0.8rem; color: var(--text-light); }
+.jcf-dia { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 6px; border: none; font: inherit; font-size: 0.82rem; font-weight: 700; }
+button.jcf-dia { cursor: pointer; }
+button.jcf-dia:hover { outline: 2px solid var(--border-color); }
+.jcf-dia.puntual { background: #D1FAE5; color: #047857; }
+.jcf-dia.retardo { background: #FEE2E2; color: #B91C1C; }
+.jcf-dia.falta { background: #374151; color: #FFFFFF; }
+.jcf-dia.justificada { background: #DBEAFE; color: #1D4ED8; }
+.jcf-dia.vacio { background: #F3F4F6; color: #9CA3AF; }
+.jcf-estado { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.jcf-estado.asistio { background: #D1FAE5; color: #047857; }
+.jcf-estado.falta { background: #FEE2E2; color: #B91C1C; }
+.jcf-estado.justificada { background: #DBEAFE; color: #1D4ED8; }
+.jcf-aviso-retardo { color: #B91C1C; font-size: 0.85rem; font-weight: 600; }
+.jcf-aviso-retardo:not(:empty) { margin: -10px 0 15px; }
+.jcf-pase-tabla td, .jcf-pase-tabla th { padding: 10px; }
+
+/* ==================== SELECCIÓN MÚLTIPLE (redes sociales y países en Comercial) ==================== */
+.multi-caja { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 12px; border: 1px solid #D1D5DB; border-radius: 6px; background: #FAFAFA; cursor: pointer; }
+.multi-caja:focus-within { border-color: var(--primary-red); }
+.multi-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.multi-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 14px; background: #FDECEF; border: 1px solid #F3C2CB; color: #8E0B21; font-size: 0.85rem; font-weight: 600; }
+.multi-chip button { background: none; border: none; border-radius: 50%; padding: 3px 6px; color: inherit; font-size: 0.75rem; line-height: 1; cursor: pointer; }
+.multi-chip button:hover { background: #F3C2CB; }
+.multi-vacio { margin: 0; color: #6B7280; font-size: 0.9rem; }
+.multi-abrir { background: none; border: none; padding: 4px; color: #6B7280; font-size: 0.7rem; cursor: pointer; }
+.multi-lista { margin-top: 4px; padding: 6px; max-height: 220px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; border: 1px solid #D1D5DB; border-radius: 6px; background: #FFFFFF; }
+.multi-lista[hidden] { display: none; }
+.multi .multi-opcion { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px; border-radius: 4px; font-size: 0.9rem; font-weight: 400; cursor: pointer; }
+.multi .multi-opcion:hover { background: #F3F4F6; }
+.multi-opcion input { accent-color: var(--primary-red); }
+
+/* ==================== INVITACIÓN POR CORREO (entrevistas de RH y reuniones de Comercial) ==================== */
+.inv-caja { margin-bottom: 20px; padding: 15px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 6px; }
+.modal-body label.inv-check { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
+.inv-check input { accent-color: var(--primary-red); }
+.inv-caja .inv-check + div { margin-top: 15px; }
+.aviso-correo { position: fixed; right: 24px; bottom: 24px; z-index: 10000; max-width: 420px; display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 8px; background: #FFFFFF; border: 1px solid #D1D5DB; border-left: 5px solid #6B7280; box-shadow: var(--shadow-lg); font-size: 0.9rem; color: var(--text-dark); }
+.aviso-correo.enviado { border-left-color: #10B981; }
+.aviso-correo.error { border-left-color: #DC2626; }
+.aviso-correo button { background: none; border: none; cursor: pointer; color: #6B7280; font-size: 1rem; line-height: 1; padding: 2px; }

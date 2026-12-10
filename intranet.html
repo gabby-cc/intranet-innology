@@ -144,7 +144,7 @@
             <button class="mobile-menu-btn" id="mobile-menu-btn"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
             <div class="search-bar">
                 <svg class="search-icon" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-                <input type="text" id="global-search" placeholder="Buscar noticias, tickets, documentos..." autocomplete="off">
+                <input type="text" id="global-search" placeholder="Buscar en toda la intranet..." autocomplete="off">
                 <span class="search-shortcut">/</span>
                 <div id="global-search-results" class="search-results-dropdown"></div>
             </div>
@@ -237,6 +237,7 @@
                     <input type="text" id="filter-text" placeholder="Buscar por número, asunto" class="filter-input">
                     <select id="filter-status" class="filter-select"><option value="todos">Todos los estados</option><option value="En atención">En atención</option><option value="En espera">En espera</option><option value="Resuelto">Resuelto</option></select>
                     <select id="filter-priority" class="filter-select"><option value="todas">Todas las prioridades</option></select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
                 </div>
                 <table class="tickets-table">
                     <thead><tr><th>Número</th><th>Asunto</th><th>Categoría</th><th>Prioridad</th><th>Estado</th><th>Responsable</th><th>Actualizado</th></tr></thead>
@@ -391,7 +392,6 @@
                     </div>
                 </div>
                 <div id="dt-admin-actions" style="display: none; gap: 10px;">
-                    <button class="btn-secondary" id="btn-escalar-ticket">Escalar ticket</button>
                     <button class="btn-primary" style="width: auto;" id="btn-cerrar-ticket">Cerrar ticket</button>
                 </div>
             </div>
@@ -536,6 +536,7 @@
                 <div class="table-filters" style="justify-content: space-between;">
                     <input type="text" id="filter-docs" placeholder="Buscar por nombre, carpeta o autor" class="filter-input" style="flex: 1; max-width: 70%;">
                     <select id="filter-doc-folder" class="filter-select"><option value="todas">Todas las carpetas</option><option value="Proyectos">Proyectos</option><option value="Manuales">Manuales</option><option value="Reportes">Reportes</option></select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
                 </div>
                 <table class="tickets-table"><thead><tr><th>Documento</th><th>Carpeta</th><th>Subido por</th><th>Fecha</th><th>Origen</th><th></th></tr></thead><tbody id="docs-tbody"></tbody></table>
             </div>
@@ -597,6 +598,12 @@
             <div class="table-container" id="tabla-eventos-mes" style="margin-top: 30px;">
                 <div style="padding: 15px 20px; border-bottom: 1px solid var(--border-color); background: #F9FAFB;">
                     <h3 style="font-size: 1.1rem; color: var(--text-dark); margin: 0;">Próximos Eventos</h3>
+                </div>
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filter-cal-texto" class="filter-input" placeholder="Buscar por título, organizador o participante">
+                    <select id="filter-cal-estado" class="filter-select"><option value="">Todos los estados</option><option>Programada</option><option>En proceso</option><option>Completada</option><option>Cancelada</option></select>
+                    <select id="filter-cal-modalidad" class="filter-select"><option value="">Todas las modalidades</option><option>Online</option><option>Presencial</option></select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
                 </div>
                 <table class="tickets-table">
                     <thead>
@@ -660,11 +667,24 @@
                             <label>Enlace de la reunión</label>
                             <input type="url" id="meeting-enlace" class="form-control" placeholder="https://meet.google.com/...">
                         </div>
-                        <div class="form-group" style="margin-bottom: 0;">
+                        <div class="form-group" id="meeting-grupo-ubicacion" style="display: none;">
+                            <label>Ubicación</label>
+                            <input type="text" id="meeting-ubicacion" class="form-control" maxlength="500" placeholder="Dirección de las instalaciones de Innology o lugar de la reunión">
+                        </div>
+                        <div class="form-group">
                             <label>Participantes</label>
                             <div class="dropdown-check-list" id="dropdown-participantes" style="width: 100%;">
                                 <span class="anchor">Seleccionar participantes...</span>
                                 <ul class="items" style="max-height: 200px;"></ul>
+                            </div>
+                        </div>
+                        <div class="inv-caja" style="margin-bottom: 0;">
+                            <label class="inv-check"><input type="checkbox" id="meeting-inv-enviar" checked> Enviar invitación por correo a los participantes</label>
+                            <div id="meeting-inv-cuerpo">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label>Información adicional para los participantes</label>
+                                    <textarea id="meeting-indicaciones" class="form-control" rows="2" maxlength="2000" placeholder="Se incluye en el correo. Ej. Traer avances, acceso por recepción..."></textarea>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -690,6 +710,7 @@
                 <div class="table-filters">
                     <input type="text" id="filter-user-text" placeholder="Buscar por nombre o correo..." class="filter-input">
                     <select id="filter-user-role" class="filter-select"><option>Todos los roles</option></select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
                 </div>
                 <table class="tickets-table">
                     <thead><tr><th>Usuario</th><th>Rol</th><th>Perfil</th><th>Estado</th><th>Acciones</th></tr></thead>
@@ -1038,17 +1059,22 @@
                     <input type="text" id="filter-trainee-text" placeholder="Buscar por nombre o apellidos" class="filter-input" style="min-width: 200px;">
                     <input type="text" id="filter-trainee-universidad" placeholder="Buscar por universidad" class="filter-input" style="min-width: 200px;">
                     <input type="text" id="filter-trainee-carrera" placeholder="Buscar por carrera" class="filter-input" style="min-width: 200px;">
-                    <select id="filter-trainee-estado" class="filter-select">
-                        <option value="todos">Todos los estados</option>
-                        <option value="Pendiente">Pendiente</option>
-                        <option value="Aprobado">Aprobado</option>
-                        <option value="Rechazado">Rechazado</option>
+                    <select id="filter-trainee-activo" class="filter-select" title="Por defecto solo se muestran los activos">
+                        <option value="activos">Solo activos</option>
+                        <option value="inactivos">Solo inactivos</option>
+                        <option value="todos">Activos e inactivos</option>
                     </select>
                     <select id="filter-trainee-turno" class="filter-select">
                         <option value="todos">Todos los turnos</option>
                         <option value="Matutino">Matutino</option>
                         <option value="Vespertino">Vespertino</option>
                         <option value="Tiempo completo">Tiempo completo</option>
+                    </select>
+                    <select id="filter-trainee-estado" class="filter-select">
+                        <option value="todos">Todos los estados</option>
+                        <option value="Pendiente">Pendiente</option>
+                        <option value="Aprobado">Aprobado</option>
+                        <option value="Rechazado">Rechazado</option>
                     </select>
                 </div>
                 <table class="tickets-table">
@@ -1069,7 +1095,8 @@
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg> Volver a Trainees
                 </button>
             </div>
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+            <!-- Encabezado siempre igual: nombre, estado y, debajo, Activo/Inactivo + Editar datos (sin importar el largo del nombre) -->
+            <div style="display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 25px; gap: 15px;">
                 <div>
                     <span style="color: #6B7280; font-size: 0.9rem; font-weight: 600;">ID: <span id="exp-id">TR-000</span></span>
                     <h1 class="page-title" id="exp-nombre" style="margin-top: 5px;">Cargando...</h1>
@@ -1080,11 +1107,10 @@
                 </div>
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <label for="exp-select-estado" style="font-size: 0.85rem; color: var(--text-light); font-weight: 500;">Cambiar estado:</label>
-                        <select id="exp-select-estado" class="filter-select" style="width: 160px; padding: 8px 12px;">
-                            <option value="Pendiente">Pendiente</option>
-                            <option value="Aprobado">Aprobado</option>
-                            <option value="Rechazado">Rechazado</option>
+                        <label for="exp-select-activo" style="font-size: 0.85rem; color: var(--text-light); font-weight: 500;">Activo / Inactivo:</label>
+                        <select id="exp-select-activo" class="filter-select" style="width: 160px; padding: 8px 12px;" title="Los inactivos no aparecen en las tablas salvo que se filtren">
+                            <option value="1">Activo</option>
+                            <option value="0">Inactivo</option>
                         </select>
                     </div>
                     <button class="btn-primary" id="btn-editar-desde-expediente" style="width: auto; padding: 10px 20px; position: relative; z-index: 10;">Editar datos</button>
@@ -1102,6 +1128,7 @@
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Datos personales</h3>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Nombre completo:</span> <strong id="exp-nombre-completo">-</strong></p>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Teléfono:</span> <strong id="exp-telefono">-</strong></p>
+                        <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Correo:</span> <strong id="exp-correo">-</strong></p>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Fecha de nacimiento:</span> <strong id="exp-fecha-nacimiento">-</strong></p>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Dirección:</span> <strong id="exp-direccion">-</strong></p>
                     </div>
@@ -1149,6 +1176,11 @@
                     <input type="text" id="filter-jcf-text" placeholder="Buscar por nombre o apellidos" class="filter-input" style="min-width: 200px;">
                     <input type="text" id="filter-jcf-profesion" placeholder="Buscar por profesión o puesto" class="filter-input" style="min-width: 200px;">
                     <input type="text" id="filter-jcf-experiencia" placeholder="Buscar por experiencia" class="filter-input" style="min-width: 200px;">
+                    <select id="filter-jcf-activo" class="filter-select" title="Por defecto solo se muestran los activos">
+                        <option value="activos">Solo activos</option>
+                        <option value="inactivos">Solo inactivos</option>
+                        <option value="todos">Activos e inactivos</option>
+                    </select>
                     <select id="filter-jcf-estado" class="filter-select">
                         <option value="todos">Todos los estados</option>
                         <option value="Pendiente">Pendiente</option>
@@ -1174,7 +1206,8 @@
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg> Volver a Jóvenes
                 </button>
             </div>
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px; flex-wrap: wrap; gap: 15px;">
+            <!-- Encabezado siempre igual: nombre, estado y, debajo, Activo/Inactivo + Editar datos (sin importar el largo del nombre) -->
+            <div style="display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 25px; gap: 15px;">
                 <div>
                     <span style="color: #6B7280; font-size: 0.9rem; font-weight: 600;">ID: <span id="exp-jcf-id">JCF-000</span></span>
                     <h1 class="page-title" id="exp-jcf-nombre" style="margin-top: 5px;">Cargando...</h1>
@@ -1185,11 +1218,10 @@
                 </div>
                 <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <label for="exp-jcf-select-estado" style="font-size: 0.85rem; color: var(--text-light); font-weight: 500;">Cambiar estado:</label>
-                        <select id="exp-jcf-select-estado" class="filter-select" style="width: 160px; padding: 8px 12px;">
-                            <option value="Pendiente">Pendiente</option>
-                            <option value="Aprobado">Aprobado</option>
-                            <option value="Rechazado">Rechazado</option>
+                        <label for="exp-jcf-select-activo" style="font-size: 0.85rem; color: var(--text-light); font-weight: 500;">Activo / Inactivo:</label>
+                        <select id="exp-jcf-select-activo" class="filter-select" style="width: 160px; padding: 8px 12px;" title="Los inactivos no aparecen en las tablas salvo que se filtren">
+                            <option value="1">Activo</option>
+                            <option value="0">Inactivo</option>
                         </select>
                     </div>
                     <button class="btn-primary" id="btn-editar-jcf" style="width: auto; padding: 10px 20px;">Editar datos</button>
@@ -1199,6 +1231,7 @@
                 <button class="exp-tab-jcf active" data-exp-tab="general" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--primary-red); border-bottom: 2px solid var(--primary-red); margin-bottom: -2px;">Información general</button>
                 <button class="exp-tab-jcf" data-exp-tab="entrevistas" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--text-light); border-bottom: 2px solid transparent; margin-bottom: -2px;">Entrevistas</button>
                 <button class="exp-tab-jcf" data-exp-tab="documentos" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--text-light); border-bottom: 2px solid transparent; margin-bottom: -2px;">CV y documentos</button>
+                <button class="exp-tab-jcf" data-exp-tab="asistencia" style="padding: 12px 20px; background: none; border: none; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--text-light); border-bottom: 2px solid transparent; margin-bottom: -2px;">Asistencia</button>
             </div>
             <div class="exp-panel-jcf active" id="exp-jcf-panel-general">
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
@@ -1206,6 +1239,7 @@
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Datos personales</h3>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Nombre completo:</span> <strong id="exp-jcf-nombre-completo">-</strong></p>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Teléfono:</span> <strong id="exp-jcf-telefono">-</strong></p>
+                        <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Correo:</span> <strong id="exp-jcf-correo">-</strong></p>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Fecha de nacimiento:</span> <strong id="exp-jcf-fecha-nacimiento">-</strong></p>
                         <p style="margin-bottom: 10px; font-size: 0.9rem;"><span style="color: var(--text-light);">Dirección:</span> <strong id="exp-jcf-direccion">-</strong></p>
                     </div>
@@ -1226,6 +1260,8 @@
             <div class="exp-panel-jcf" id="exp-jcf-panel-documentos" style="display: none;">
                 <div class="card" style="padding: 50px; text-align: center;"><h3 style="color: #CCC;">CV y documentos</h3><p style="color: var(--text-light);">Aquí se mostrará el CV y los documentos.</p></div>
             </div>
+            <!-- Historial de asistencia y retardos del joven (lo llena AsistenciaJcfController) -->
+            <div class="exp-panel-jcf" id="exp-jcf-panel-asistencia" style="display: none;"></div>
         </section>
 
         <!-- VISTA: ENTREVISTAS Y CALENDARIO -->
@@ -1272,6 +1308,11 @@
                             <option value="Cancelada">Cancelada</option>
                             <option value="No asistio">No asistió</option>
                         </select>
+                        <select id="filter-entrevista-activo" class="filter-select" style="width: 210px;" title="Por defecto solo candidatos activos">
+                            <option value="activos">Candidatos activos</option>
+                            <option value="inactivos">Candidatos inactivos</option>
+                            <option value="todos">Activos e inactivos</option>
+                        </select>
                         <div class="filtros-fecha">
                             Del <input type="date" id="filter-entrevista-desde" class="filter-input">
                             al <input type="date" id="filter-entrevista-hasta" class="filter-input">
@@ -1316,13 +1357,22 @@
                     <h1 class="page-title">Registro de Horas</h1>
                     <div class="title-underline"></div>
                     <p style="color: var(--text-light); font-size: 0.95rem;">
-                        Importa el Excel del checador y revisa las horas de cada Trainee. También puedes registrar o corregir una asistencia manualmente.
+                        Trainees: horas de prácticas (entrada, salida y horas acumuladas). Jóvenes Construyendo el Futuro: asistencia y retardos, sin conteo de horas.
                     </p>
                 </div>
-                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <button type="button" class="btn-secondary" id="btn-importar-excel">Importar Excel del checador</button>
-                    <button type="button" class="btn-primary" id="btn-nuevo-registro-horas" style="width: auto; padding: 10px 20px;">+ Registrar manualmente</button>
-                </div>
+            </div>
+
+            <!-- Pestañas: cada tipo de participante tiene su propio control -->
+            <div class="horas-tabs" role="tablist">
+                <button type="button" class="horas-tab active" data-horas-tab="trainees" role="tab">Trainees · Control de horas</button>
+                <button type="button" class="horas-tab" data-horas-tab="jcf" role="tab">Jóvenes (JCF) · Asistencia y retardos</button>
+            </div>
+
+            <!-- ================= TRAINEES: control de horas (funcionamiento de siempre) ================= -->
+            <div class="horas-panel" id="horas-panel-trainees">
+            <div class="horas-acciones">
+                <button type="button" class="btn-secondary" id="btn-importar-excel">Importar Excel del checador</button>
+                <button type="button" class="btn-primary" id="btn-nuevo-registro-horas" style="width: auto; padding: 10px 20px;">+ Registrar manualmente</button>
             </div>
 
             <!-- 4 cuadros alineados en una fila -->
@@ -1356,6 +1406,17 @@
                         <option value="Incompleto">Incompleto</option>
                         <option value="Retardo">Con retardo</option>
                     </select>
+                    <select id="filter-horas-activo" class="filter-select" style="width: 200px;" title="Por defecto solo trainees activos">
+                        <option value="activos">Trainees activos</option>
+                        <option value="inactivos">Trainees inactivos</option>
+                        <option value="todos">Activos e inactivos</option>
+                    </select>
+                    <div class="rango-rapido" data-rango-desde="filter-horas-desde" data-rango-hasta="filter-horas-hasta">
+                        <button type="button" class="btn-secondary" data-rango="hoy">Hoy</button>
+                        <button type="button" class="btn-secondary" data-rango="semana">Esta semana</button>
+                        <button type="button" class="btn-secondary" data-rango="semana-anterior">Semana anterior</button>
+                        <button type="button" class="btn-secondary" data-rango="todo">Todo</button>
+                    </div>
                 </div>
                 <table class="tickets-table">
                     <thead>
@@ -1373,6 +1434,83 @@
                     <tbody id="horas-tbody"></tbody>
                 </table>
             </div>
+            </div><!-- /horas-panel-trainees -->
+
+            <!-- ================= JÓVENES CONSTRUYENDO EL FUTURO: asistencia y retardos (sin horas) ================= -->
+            <div class="horas-panel" id="horas-panel-jcf" style="display: none;">
+                <div class="horas-acciones" style="justify-content: space-between;">
+                    <p class="jcf-horario" id="jcf-horario-texto">Hora de entrada de los JCF: —</p>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" class="btn-secondary" id="btn-jcf-importar">Importar Excel del checador</button>
+                        <button type="button" class="btn-secondary" id="btn-jcf-registrar">+ Registrar una asistencia</button>
+                        <button type="button" class="btn-primary" id="btn-jcf-pase-lista" style="width: auto; padding: 10px 20px;">Pase de lista del día</button>
+                    </div>
+                </div>
+
+                <!-- Resumen semanal -->
+                <div class="table-container" style="margin-bottom: 25px;">
+                    <div class="table-filters jcf-semana-barra">
+                        <h3 style="font-size: 1.05rem; margin: 0;">Resumen semanal</h3>
+                        <div class="jcf-semana-nav">
+                            <button type="button" class="btn-icon" id="jcf-semana-prev" title="Semana anterior">&lt;</button>
+                            <strong id="jcf-semana-texto">—</strong>
+                            <button type="button" class="btn-icon" id="jcf-semana-next" title="Semana siguiente">&gt;</button>
+                            <button type="button" class="btn-secondary" id="jcf-semana-hoy" style="padding: 6px 14px;">Esta semana</button>
+                        </div>
+                    </div>
+                    <div class="tickets-summary-grid horas-summary-grid" style="padding: 0 20px;">
+                        <div class="summary-card" style="border-top-color: #10B981;"><h2 id="jcf-sem-asistencias">0</h2><p>Asistencias</p></div>
+                        <div class="summary-card" style="border-top-color: #DC2626;"><h2 id="jcf-sem-retardos" style="color: #DC2626;">0</h2><p>Retardos de la semana</p></div>
+                        <div class="summary-card" style="border-top-color: var(--text-dark);"><h2 id="jcf-sem-faltas">0</h2><p>Faltas</p></div>
+                        <div class="summary-card" style="border-top-color: #3B82F6;"><h2 id="jcf-sem-justificadas">0</h2><p>Justificadas</p></div>
+                    </div>
+                    <div style="overflow-x: auto;">
+                        <table class="tickets-table jcf-semana-tabla">
+                            <thead id="jcf-semana-thead"></thead>
+                            <tbody id="jcf-semana-tbody"></tbody>
+                        </table>
+                    </div>
+                    <p class="jcf-leyenda">
+                        <span class="jcf-dia puntual">✓</span> Puntual ·
+                        <span class="jcf-dia retardo">R</span> Retardo ·
+                        <span class="jcf-dia falta">F</span> Falta ·
+                        <span class="jcf-dia justificada">J</span> Justificada ·
+                        <span class="jcf-dia vacio">·</span> Sin registro
+                    </p>
+                </div>
+
+                <!-- Historial de asistencia -->
+                <div class="table-container">
+                    <div class="table-filters" style="flex-wrap: wrap;">
+                        <input type="text" id="filter-jcfas-texto" class="filter-input" placeholder="Buscar por joven" style="flex: 1; min-width: 200px;">
+                        <input type="date" id="filter-jcfas-desde" class="filter-select" style="width: 160px;" title="Desde">
+                        <input type="date" id="filter-jcfas-hasta" class="filter-select" style="width: 160px;" title="Hasta">
+                        <select id="filter-jcfas-estado" class="filter-select" style="width: 180px;">
+                            <option value="todos">Todos los registros</option>
+                            <option value="Puntual">Puntual</option>
+                            <option value="Retardo">Con retardo</option>
+                            <option value="Falta">Falta</option>
+                            <option value="Justificada">Justificada</option>
+                        </select>
+                        <select id="filter-jcfas-activo" class="filter-select" style="width: 200px;" title="Por defecto solo jóvenes activos">
+                            <option value="activos">Jóvenes activos</option>
+                            <option value="inactivos">Jóvenes inactivos</option>
+                            <option value="todos">Activos e inactivos</option>
+                        </select>
+                        <div class="rango-rapido" data-rango-desde="filter-jcfas-desde" data-rango-hasta="filter-jcfas-hasta">
+                            <button type="button" class="btn-secondary" data-rango="hoy">Hoy</button>
+                            <button type="button" class="btn-secondary" data-rango="semana">Esta semana</button>
+                            <button type="button" class="btn-secondary" data-rango="semana-anterior">Semana anterior</button>
+                            <button type="button" class="btn-secondary" data-rango="todo">Todo</button>
+                        </div>
+                    </div>
+                    <h3 style="font-size: 1.05rem; padding: 15px 20px 0;">Historial de asistencia</h3>
+                    <table class="tickets-table">
+                        <thead><tr><th>Joven</th><th>Fecha</th><th>Hora de entrada</th><th>Asistencia</th><th>Observaciones</th><th>Acciones</th></tr></thead>
+                        <tbody id="jcf-asistencia-tbody"></tbody>
+                    </table>
+                </div>
+            </div><!-- /horas-panel-jcf -->
         </section>
 
         <!-- VISTA: DOCUMENTOS Y PLANTILLAS -->
@@ -1444,6 +1582,7 @@
                         <option value="borrador">Borradores</option>
                         <option value="vencida">Vencidas</option>
                     </select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
                 </div>
                 <div style="overflow-x: auto;">
                     <table class="tickets-table" style="min-width: 900px;">
@@ -1650,7 +1789,7 @@
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Datos de la empresa</h3>
                         <p class="exp-dato"><span>Empresa:</span> <strong id="cexp-d-empresa">-</strong></p>
                         <p class="exp-dato"><span>Giro:</span> <strong id="cexp-d-giro">-</strong></p>
-                        <p class="exp-dato"><span>País:</span> <strong id="cexp-d-pais">-</strong></p>
+                        <p class="exp-dato"><span>Países:</span> <strong id="cexp-d-pais">-</strong></p>
                         <p class="exp-dato"><span>Estado / región:</span> <strong id="cexp-d-estado-region">-</strong></p>
                         <p class="exp-dato"><span>Ubicación:</span> <strong id="cexp-d-ubicacion">-</strong></p>
                         <p class="exp-dato"><span>Sitio web:</span> <strong id="cexp-d-sitio">-</strong></p>
@@ -1659,7 +1798,8 @@
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Contacto</h3>
                         <p class="exp-dato"><span>Nombre:</span> <strong id="cexp-d-contacto">-</strong></p>
                         <p class="exp-dato"><span>Cargo:</span> <strong id="cexp-d-cargo">-</strong></p>
-                        <p class="exp-dato"><span>Red social:</span> <strong id="cexp-d-red">-</strong></p>
+                        <p class="exp-dato"><span>Correo:</span> <strong id="cexp-d-correo">-</strong></p>
+                        <p class="exp-dato"><span>Redes sociales:</span> <strong id="cexp-d-red">-</strong></p>
                     </div>
                     <div class="card" style="padding: 25px;">
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Información tecnológica</h3>
@@ -1759,7 +1899,7 @@
                         <thead>
                             <tr>
                                 <th>Número</th><th>Fecha</th><th>Empresa</th><th>Tipo</th><th>Contacto</th><th>Cargo</th>
-                                <th>País</th><th>Red social</th><th>Estado</th><th>Intento</th><th>Acciones</th>
+                                <th>País</th><th>Redes sociales</th><th>Estado</th><th>Intento</th><th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="alianzas-tbody">
@@ -1822,7 +1962,7 @@
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Datos de la empresa</h3>
                         <p class="exp-dato"><span>Empresa:</span> <strong id="aexp-d-empresa">-</strong></p>
                         <p class="exp-dato"><span>Tipo:</span> <strong id="aexp-d-tipo">-</strong></p>
-                        <p class="exp-dato"><span>País:</span> <strong id="aexp-d-pais">-</strong></p>
+                        <p class="exp-dato"><span>Países:</span> <strong id="aexp-d-pais">-</strong></p>
                         <p class="exp-dato"><span>Estado / región:</span> <strong id="aexp-d-estado-region">-</strong></p>
                         <p class="exp-dato"><span>Sitio web:</span> <strong id="aexp-d-sitio">-</strong></p>
                     </div>
@@ -1830,7 +1970,8 @@
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Contacto</h3>
                         <p class="exp-dato"><span>Nombre:</span> <strong id="aexp-d-contacto">-</strong></p>
                         <p class="exp-dato"><span>Cargo:</span> <strong id="aexp-d-cargo">-</strong></p>
-                        <p class="exp-dato"><span>Red social:</span> <strong id="aexp-d-red">-</strong></p>
+                        <p class="exp-dato"><span>Correo:</span> <strong id="aexp-d-correo">-</strong></p>
+                        <p class="exp-dato"><span>Redes sociales:</span> <strong id="aexp-d-red">-</strong></p>
                     </div>
                     <div class="card" style="padding: 25px;">
                         <h3 style="font-size: 1.1rem; margin-bottom: 15px; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px;">Seguimiento comercial</h3>
@@ -2070,7 +2211,7 @@
                         <div class="form-group"><label>Giro</label><select id="cliente-giro" class="form-control"></select></div>
                     </div>
                     <div class="form-row">
-                        <div class="form-group"><label>País</label><select id="cliente-pais" class="form-control"></select></div>
+                        <div class="form-group"><label>Países</label><div id="cliente-paises" class="multi"></div></div>
                         <div class="form-group"><label>Estado</label><input type="text" id="cliente-estado-region" class="form-control" placeholder="Estado o entidad geográfica"></div>
                     </div>
                     <div class="form-row">
@@ -2083,7 +2224,8 @@
                         <div class="form-group"><label>Nombre del contacto</label><input type="text" id="cliente-contacto" class="form-control" placeholder="Persona de contacto"></div>
                         <div class="form-group"><label>Cargo</label><input type="text" id="cliente-cargo" class="form-control" placeholder="Puesto de la persona"></div>
                     </div>
-                    <div class="form-group"><label>Red social</label><select id="cliente-red-social" class="form-control"></select></div>
+                    <div class="form-group"><label>Correo del contacto</label><input type="email" id="cliente-contacto-correo" class="form-control" maxlength="150" placeholder="nombre@empresa.com"></div>
+                    <div class="form-group"><label>Redes sociales</label><div id="cliente-redes" class="multi"></div></div>
 
                     <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">C. Información tecnológica</h3>
                     <div class="form-row">
@@ -2133,7 +2275,7 @@
                         <div class="form-group"><label>Tipo</label><select id="alianza-tipo" class="form-control"></select></div>
                     </div>
                     <div class="form-row">
-                        <div class="form-group"><label>País</label><select id="alianza-pais" class="form-control"></select></div>
+                        <div class="form-group"><label>Países</label><div id="alianza-paises" class="multi"></div></div>
                         <div class="form-group"><label>Estado</label><input type="text" id="alianza-estado-region" class="form-control" placeholder="Estado o entidad geográfica"></div>
                     </div>
                     <div class="form-group"><label>Sitio web</label><input type="text" id="alianza-sitio-web" class="form-control" placeholder="www.empresa.com"></div>
@@ -2143,7 +2285,8 @@
                         <div class="form-group"><label>Nombre del contacto</label><input type="text" id="alianza-contacto" class="form-control" placeholder="Persona de contacto"></div>
                         <div class="form-group"><label>Cargo</label><input type="text" id="alianza-cargo" class="form-control" placeholder="Puesto de la persona"></div>
                     </div>
-                    <div class="form-group"><label>Red social</label><select id="alianza-red-social" class="form-control"></select></div>
+                    <div class="form-group"><label>Correo del contacto</label><input type="email" id="alianza-contacto-correo" class="form-control" maxlength="150" placeholder="nombre@empresa.com"></div>
+                    <div class="form-group"><label>Redes sociales</label><div id="alianza-redes" class="multi"></div></div>
 
                     <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">C. Seguimiento comercial</h3>
                     <div class="form-row">
@@ -2197,9 +2340,17 @@
                         <div class="form-group"><label>Modalidad</label>
                             <select id="reunion-modalidad" class="form-control"><option>En línea</option><option>Presencial</option></select></div>
                     </div>
-                    <div class="form-group" id="grp-reunion-liga"><label>Enlace de Google Meet</label>
+                    <div class="form-group" id="grp-reunion-liga"><label>Enlace de la reunión</label>
                         <input type="text" id="reunion-liga" class="form-control" placeholder="https://meet.google.com/..."></div>
-                    <div class="form-group"><label>Descripción u observaciones</label>
+                <div class="form-group" id="reunion-grupo-ubicacion" style="display: none;"><label>Ubicación</label><input type="text" id="reunion-ubicacion" class="form-control" maxlength="500" placeholder="Dirección de las instalaciones de Innology o lugar de la reunión"></div>
+                <div class="inv-caja">
+                    <label class="inv-check"><input type="checkbox" id="reunion-inv-enviar" checked> Enviar invitación por correo</label>
+                    <div id="reunion-inv-cuerpo">
+                        <div class="form-row"><div class="form-group"><label>Nombre de la persona *</label><input type="text" id="reunion-inv-nombre" class="form-control" maxlength="180" placeholder="A quién se dirige el correo"></div><div class="form-group"><label>Correo electrónico *</label><input type="email" id="reunion-inv-correo" class="form-control" maxlength="150" placeholder="nombre@correo.com"></div></div>
+                        <div class="form-group" style="margin-bottom: 0;"><label>Información adicional para el invitado</label><textarea id="reunion-indicaciones" class="form-control" rows="2" maxlength="2000" placeholder="Se incluye en el correo. Ej. Presentarse en recepción con identificación, hay estacionamiento..."></textarea></div>
+                    </div>
+                </div>
+                    <div class="form-group"><label>Descripción u observaciones (notas internas, no se envían)</label>
                         <textarea id="reunion-descripcion" class="form-control" rows="3"></textarea></div>
                     <div class="form-group"><label>Estado</label>
                         <select id="reunion-estatus" class="form-control"><option>Programada</option><option>Realizada</option><option>Cancelada</option><option>Reprogramada</option></select></div>
@@ -2228,7 +2379,9 @@
                     <p class="exp-dato"><span>Horario:</span> <strong id="rdet-hora">-</strong></p>
                     <p class="exp-dato"><span>Responsable:</span> <strong id="rdet-responsable">-</strong></p>
                     <p class="exp-dato"><span>Modalidad:</span> <strong id="rdet-modalidad">-</strong></p>
-                    <p class="exp-dato"><span>Enlace de Meet:</span> <strong id="rdet-liga">-</strong></p>
+                    <p class="exp-dato"><span>Enlace:</span> <strong id="rdet-liga">-</strong></p>
+                    <p class="exp-dato"><span>Ubicación:</span> <strong id="rdet-ubicacion">-</strong></p>
+                    <p class="exp-dato"><span>Correo:</span> <strong id="rdet-correo">-</strong></p>
                     <p class="exp-dato"><span>Observaciones:</span></p>
                     <p id="rdet-descripcion" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6; white-space: pre-wrap;"></p>
                     <p id="rdet-registro" style="font-size: 0.78rem; color: #9CA3AF; margin-top: 14px;"></p>
@@ -2236,6 +2389,7 @@
                 <div class="modal-footer" style="flex-wrap: wrap;">
                     <div id="grp-reunion-acciones" style="display: flex; gap: 8px; margin-right: auto; flex-wrap: wrap;">
                         <button class="btn-secondary" id="btn-reunion-editar">Editar</button>
+                        <button class="btn-secondary" id="btn-reunion-correo">Enviar invitación</button>
                         <button class="btn-secondary" id="btn-reunion-realizada">Marcar como realizada</button>
                         <button class="btn-peligro" id="btn-reunion-cancelar">Cancelar reunión</button>
                     </div>
@@ -2331,9 +2485,18 @@
                     <div class="form-group"><label>Hora</label><input type="time" id="interview-hora" class="form-control" value="10:00"></div>
                 </div>
                 <div class="form-group"><label>Modalidad</label><select id="interview-modalidad" class="form-control"><option value="Online">Online</option><option value="Presencial">Presencial</option></select></div>
-                <div class="form-group" id="group-enlace"><label>Enlace de Google Meet</label><input type="url" id="interview-enlace" class="form-control" placeholder="https://meet.google.com/..."></div>
+                <div class="form-group"><label>Responsable de la entrevista</label><select id="interview-responsable" class="form-control"></select></div>
+                <div class="form-group" id="group-enlace"><label>Enlace de la reunión</label><input type="url" id="interview-enlace" class="form-control" placeholder="https://meet.google.com/..."></div>
+                <div class="form-group" id="interview-grupo-ubicacion" style="display: none;"><label>Ubicación</label><input type="text" id="interview-ubicacion" class="form-control" maxlength="500" placeholder="Dirección de las instalaciones de Innology o lugar de la reunión"></div>
+                <div class="inv-caja">
+                    <label class="inv-check"><input type="checkbox" id="interview-inv-enviar" checked> Enviar invitación por correo</label>
+                    <div id="interview-inv-cuerpo">
+                        <div class="form-row"><div class="form-group"><label>Correo electrónico *</label><input type="email" id="interview-inv-correo" class="form-control" maxlength="150" placeholder="nombre@correo.com"></div></div>
+                        <div class="form-group" style="margin-bottom: 0;"><label>Información adicional para el invitado</label><textarea id="interview-indicaciones" class="form-control" rows="2" maxlength="2000" placeholder="Se incluye en el correo. Ej. Presentarse en recepción con identificación, hay estacionamiento..."></textarea></div>
+                    </div>
+                </div>
                 <div class="form-group"><label>Estado</label><select id="interview-estado" class="form-control"><option value="Programada">Programada</option><option value="Realizada">Realizada</option><option value="Cancelada">Cancelada</option><option value="No asistio">No asistió</option></select></div>
-                <div class="form-group"><label>Observaciones</label><textarea id="interview-observaciones" class="form-control" rows="2" placeholder="Notas adicionales..."></textarea></div>
+                <div class="form-group"><label>Observaciones (notas internas, no se envían)</label><textarea id="interview-observaciones" class="form-control" rows="2" placeholder="Notas adicionales..."></textarea></div>
             </div>
             <div class="modal-footer"><button class="btn-secondary" id="btn-cancelar-modal-interview">Cancelar</button><button class="btn-primary" style="width: auto;" id="btn-guardar-interview">Guardar Entrevista</button></div>
         </div>
@@ -2353,13 +2516,17 @@
                 <p class="exp-dato"><span>Fecha:</span> <strong id="edet-fecha">-</strong></p>
                 <p class="exp-dato"><span>Hora:</span> <strong id="edet-hora">-</strong></p>
                 <p class="exp-dato"><span>Modalidad:</span> <strong id="edet-modalidad">-</strong></p>
-                <p class="exp-dato"><span>Enlace de Meet:</span> <strong id="edet-enlace">-</strong></p>
+                <p class="exp-dato"><span>Responsable:</span> <strong id="edet-responsable">-</strong></p>
+                <p class="exp-dato"><span>Enlace:</span> <strong id="edet-enlace">-</strong></p>
+                <p class="exp-dato"><span>Ubicación:</span> <strong id="edet-ubicacion">-</strong></p>
+                <p class="exp-dato"><span>Correo:</span> <strong id="edet-correo">-</strong></p>
                 <p class="exp-dato"><span>Observaciones:</span></p>
                 <p id="edet-observaciones" style="font-size: 0.9rem; color: var(--text-light); line-height: 1.6; white-space: pre-wrap;"></p>
             </div>
             <div class="modal-footer" style="flex-wrap: wrap;">
                 <div style="display: flex; gap: 8px; margin-right: auto; flex-wrap: wrap;">
                     <button class="btn-secondary" id="btn-entrevista-editar">Editar</button>
+                    <button class="btn-secondary" id="btn-entrevista-correo">Enviar invitación</button>
                     <button class="btn-secondary" id="btn-entrevista-realizada">Marcar como realizada</button>
                     <button class="btn-peligro" id="btn-entrevista-cancelar">Cancelar entrevista</button>
                 </div>
@@ -2385,6 +2552,51 @@
         </div>
     </div>
 
+    <!-- Asistencia de un joven JCF (nuevo o edición). Sin hora de salida: a los JCF no se les cuentan horas -->
+    <div class="modal-overlay" id="jcf-asistencia-modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header"><h2 id="jcf-asistencia-titulo">Registrar asistencia</h2><button class="modal-close" id="btn-cerrar-jcf-asistencia">✕</button></div>
+            <div class="modal-body">
+                <div class="form-group"><label>Joven *</label><select id="jcfas-joven" class="form-control"></select></div>
+                <div class="form-row">
+                    <div class="form-group"><label>Fecha *</label><input type="date" id="jcfas-fecha" class="form-control"></div>
+                    <div class="form-group"><label>Asistencia *</label>
+                        <select id="jcfas-asistencia" class="form-control">
+                            <option value="Asistio">Asistió</option>
+                            <option value="Falta">Falta</option>
+                            <option value="Justificada">Falta justificada</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group" id="jcfas-grupo-entrada"><label>Hora de entrada *</label><input type="time" id="jcfas-entrada" class="form-control" value="09:00"></div>
+                <p class="jcf-aviso-retardo" id="jcfas-aviso"></p>
+                <div class="form-group"><label>Observaciones</label><textarea id="jcfas-observaciones" class="form-control" rows="2" placeholder="Ej. Avisó que llegaría tarde por una cita médica"></textarea></div>
+            </div>
+            <div class="modal-footer"><button class="btn-secondary" id="btn-cancelar-jcf-asistencia">Cancelar</button><button class="btn-primary" style="width: auto;" id="btn-guardar-jcf-asistencia">Guardar</button></div>
+        </div>
+    </div>
+
+    <!-- Pase de lista: la asistencia de todos los jóvenes activos en un día -->
+    <div class="modal-overlay" id="jcf-pase-modal">
+        <div class="modal-content" style="max-width: 820px;">
+            <div class="modal-header"><h2>Pase de lista · Jóvenes Construyendo el Futuro</h2><button class="modal-close" id="btn-cerrar-jcf-pase">✕</button></div>
+            <div class="modal-body">
+                <div style="display: flex; gap: 15px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 15px;">
+                    <div class="form-group" style="margin: 0;"><label>Fecha *</label><input type="date" id="jcf-pase-fecha" class="form-control" style="width: 180px;"></div>
+                    <button type="button" class="btn-secondary" id="jcf-pase-todos" style="padding: 9px 14px;">Marcar a todos como "Asistió"</button>
+                </div>
+                <p style="font-size: 0.8rem; color: var(--text-light); margin-bottom: 10px;">
+                    Los que dejes en "Sin registrar" no se modifican. Si un joven ya tenía asistencia ese día, aquí aparece y se actualiza.
+                </p>
+                <table class="tickets-table jcf-pase-tabla">
+                    <thead><tr><th>Joven</th><th>Asistencia</th><th>Hora de entrada</th><th>Observaciones</th></tr></thead>
+                    <tbody id="jcf-pase-tbody"></tbody>
+                </table>
+            </div>
+            <div class="modal-footer"><button class="btn-secondary" id="btn-cancelar-jcf-pase">Cancelar</button><button class="btn-primary" style="width: auto;" id="btn-guardar-jcf-pase">Guardar pase de lista</button></div>
+        </div>
+    </div>
+
     <div class="modal-overlay" id="import-modal">
         <div class="modal-content" style="max-width: 900px; max-height: 90vh;">
             <div class="modal-header"><h2>Importar asistencias del checador</h2><button class="modal-close" id="btn-cerrar-modal-import">✕</button></div>
@@ -2399,10 +2611,11 @@
                 </div>
                 <div id="import-paso-2" style="display: none;">
                     <div id="import-resumen" style="background: #E8F0FE; color: #1A73E8; padding: 14px 18px; border-radius: 8px; margin-bottom: 22px; font-size: 0.9rem;"></div>
-                    <h3 style="font-size: 1rem; margin-bottom: 10px;">1. Relaciona cada empleado del checador con un Trainee</h3>
+                    <h3 style="font-size: 1rem; margin-bottom: 10px;">1. Relaciona cada empleado del checador con un Trainee o un joven JCF</h3>
+                    <p style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 10px;">A los Trainees se les guardan entrada y salida (cuentan horas). A los JCF solo la hora de entrada (asistencia y retardos).</p>
                     <div class="table-container" style="margin-bottom: 22px;">
                         <table class="tickets-table">
-                            <thead><tr><th>ID checador</th><th>Nombre en el checador</th><th>Días con marcas</th><th>Trainee en la intranet</th></tr></thead>
+                            <thead><tr><th>ID checador</th><th>Nombre en el checador</th><th>Días con marcas</th><th>Trainee</th><th>Joven (JCF)</th></tr></thead>
                             <tbody id="import-empleados-tbody"></tbody>
                         </table>
                     </div>
@@ -2410,7 +2623,7 @@
                     <p id="import-conteos" style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 10px;"></p>
                     <div class="table-container" style="margin-bottom: 0;">
                         <table class="tickets-table">
-                            <thead><tr><th>Trainee</th><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Resultado</th></tr></thead>
+                            <thead><tr><th>Nombre</th><th>Tipo</th><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Resultado</th></tr></thead>
                             <tbody id="import-preview-tbody"></tbody>
                         </table>
                     </div>
@@ -2436,15 +2649,17 @@
                     <div class="form-group"><label>Teléfono *</label><input type="tel" id="jcf-telefono" class="form-control" placeholder="Ej. 5512345678"></div>
                     <div class="form-group"><label>Fecha de nacimiento</label><input type="date" id="jcf-fecha-nacimiento" class="form-control"></div>
                 </div>
+                <div class="form-group"><label>Correo electrónico</label><input type="email" id="jcf-correo" class="form-control" maxlength="150" placeholder="nombre@correo.com"></div>
                 <div class="form-group"><label>Dirección</label><input type="text" id="jcf-direccion" class="form-control" placeholder="Calle, número, colonia, ciudad"></div>
                 <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">Datos profesionales</h3>
                 <div class="form-group"><label>Experiencia</label><input type="text" id="jcf-experiencia" class="form-control" placeholder="Ej. 2 años en atención al cliente"></div>
                 <div class="form-group"><label>Profesión o puesto de interés *</label><input type="text" id="jcf-profesion" class="form-control" placeholder="Ej. Contabilidad, Ventas, Finanzas"></div>
                 <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">Información de seguimiento</h3>
                 <div class="form-row">
-                    <div class="form-group"><label>Estado</label><select id="jcf-estado" class="form-control"><option value="Pendiente" selected>Pendiente</option><option value="Aprobado">Aprobado</option><option value="Rechazado">Rechazado</option></select></div>
+                    <div class="form-group"><label>Activo / Inactivo</label><select id="jcf-activo" class="form-control" title="Los inactivos no aparecen en la tabla salvo que se filtren."><option value="1" selected>Activo</option><option value="0">Inactivo</option></select></div>
                     <div class="form-group"><label>Fecha de registro</label><input type="date" id="jcf-fecha-registro" class="form-control" readonly style="background: #F9FAFB; color: #6B7280;"></div>
                 </div>
+                <div class="form-group"><label>Estado</label><select id="jcf-estado" class="form-control"><option value="Pendiente" selected>Pendiente</option><option value="Aprobado">Aprobado</option><option value="Rechazado">Rechazado</option></select></div>
                 <div class="form-group"><label>Observaciones</label><textarea id="jcf-observaciones" class="form-control" rows="3" placeholder="Notas adicionales..."></textarea></div>
             </div>
             <div class="modal-footer"><button class="btn-secondary" id="btn-cancelar-modal-jcf">Cancelar</button><button class="btn-primary" style="width: auto;" id="btn-guardar-jcf">Guardar</button></div>
@@ -2464,6 +2679,7 @@
                     <div class="form-group"><label>Teléfono *</label><input type="tel" id="trainee-telefono" class="form-control" placeholder="Ej. 5512345678"></div>
                     <div class="form-group"><label>Fecha de nacimiento</label><input type="date" id="trainee-fecha-nacimiento" class="form-control"></div>
                 </div>
+                <div class="form-group"><label>Correo electrónico</label><input type="email" id="trainee-correo" class="form-control" maxlength="150" placeholder="nombre@correo.com"></div>
                 <div class="form-group"><label>Dirección</label><input type="text" id="trainee-direccion" class="form-control" placeholder="Calle, número, colonia, ciudad"></div>
                 <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">Datos académicos</h3>
                 <div class="form-row">
@@ -2473,9 +2689,10 @@
                 <div class="form-group"><label>Turno *</label><select id="trainee-turno" class="form-control"><option value="">Selecciona un turno</option><option value="Matutino">Matutino</option><option value="Vespertino">Vespertino</option><option value="Tiempo completo">Tiempo completo</option></select></div>
                 <h3 style="font-size: 1rem; color: var(--text-dark); margin: 20px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #E5E7EB;">Información de seguimiento</h3>
                 <div class="form-row">
-                    <div class="form-group"><label>Estado</label><select id="trainee-estado" class="form-control"><option value="Pendiente" selected>Pendiente</option><option value="Aprobado">Aprobado</option><option value="Rechazado">Rechazado</option></select></div>
+                    <div class="form-group"><label>Activo / Inactivo</label><select id="trainee-activo" class="form-control" title="Los inactivos no aparecen en la tabla salvo que se filtren."><option value="1" selected>Activo</option><option value="0">Inactivo</option></select></div>
                     <div class="form-group"><label>Fecha de registro</label><input type="date" id="trainee-fecha-registro" class="form-control" readonly style="background: #F9FAFB; color: #6B7280;"></div>
                 </div>
+                <div class="form-group"><label>Estado</label><select id="trainee-estado" class="form-control"><option value="Pendiente" selected>Pendiente</option><option value="Aprobado">Aprobado</option><option value="Rechazado">Rechazado</option></select></div>
                 <div class="form-group"><label>Observaciones</label><textarea id="trainee-observaciones" class="form-control" rows="3" placeholder="Notas adicionales sobre el trainee..."></textarea></div>
             </div>
             <div class="modal-footer"><button class="btn-secondary" id="btn-cancelar-modal-trainee">Cancelar</button><button class="btn-primary" style="width: auto;" id="btn-guardar-trainee">Guardar</button></div>

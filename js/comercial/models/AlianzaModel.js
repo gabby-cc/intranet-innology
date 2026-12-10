@@ -18,7 +18,7 @@ export class AlianzaModel {
         const buscar = texto.toLowerCase().trim();
         return this.lista.filter((c) => {
             if (buscar && !`${c.empresa} ${c.contacto_nombre || ''}`.toLowerCase().includes(buscar)) return false;
-            if (pais && String(c.id_pais) !== pais) return false;
+            if (pais && !c.paises.some((p) => String(p.id) === pais)) return false;
             if (tipo && String(c.id_tipo_alianza) !== tipo) return false;
             if (status && String(c.id_status_comercial) !== status) return false;
             if (intento && String(c.id_intento) !== intento) return false;

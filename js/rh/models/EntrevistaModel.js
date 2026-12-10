@@ -33,9 +33,13 @@ export class EntrevistaModel {
             .sort((a, b) => b.filtro - a.filtro);
     }
 
-    filtrar({ texto = '', tipo = 'todos', estatus = 'todos', desde = '', hasta = '' } = {}) {
+    // activo: 'activos' (por defecto) | 'inactivos' | 'todos'  → según el candidato (sql/010)
+    filtrar({ texto = '', tipo = 'todos', estatus = 'todos', desde = '', hasta = '', activo = 'activos' } = {}) {
         const buscar = texto.toLowerCase().trim();
         return this.lista.filter((e) => {
+            const candidatoActivo = Number(e.candidato_activo ?? 1) === 1;
+            if (activo === 'activos' && !candidatoActivo) return false;
+            if (activo === 'inactivos' && candidatoActivo) return false;
             if (buscar && !e.candidato_nombre.toLowerCase().includes(buscar)) return false;
             if (tipo !== 'todos' && e.tipo !== tipo) return false;
             if (estatus !== 'todos' && e.estatus !== estatus) return false;
@@ -45,18 +49,21 @@ export class EntrevistaModel {
         });
     }
 
-    async crear(datos) {
-        await api('entrevistas.php', { method: 'POST', body: { accion: 'crear', ...datos } });
+    // Responsables posibles y dirección de las instalaciones (para el formulario)
+    opciones() { return api('entrevistas.php?opciones=1'); }
+
+    // Las operaciones devuelven { id, correo }: correo = cómo salió el envío (o null si no se pidió)
+    async enviar(body) {
+        const r = await api('entrevistas.php', { method: 'POST', body });
         await this.cargar();
+        return r;
     }
 
-    async actualizar(id, datos) {
-        await api('entrevistas.php', { method: 'POST', body: { accion: 'actualizar', id, ...datos } });
-        await this.cargar();
-    }
+    crear(datos) { return this.enviar({ accion: 'crear', ...datos }); }
 
-    async cambiarEstatus(id, estatus) {
-        await api('entrevistas.php', { method: 'POST', body: { accion: 'cambiar_estatus', id, estatus } });
-        await this.cargar();
-    }
+    enviarCorreo(id) { return this.enviar({ accion: 'enviar_correo', id }); }
+
+    actualizar(id, datos) { return this.enviar({ accion: 'actualizar', id, ...datos }); }
+
+    cambiarEstatus(id, estatus) { return this.enviar({ accion: 'cambiar_estatus', id, estatus }); }
 }

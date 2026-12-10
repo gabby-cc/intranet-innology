@@ -21,7 +21,7 @@ const CATALOGOS = [
     ],
     'paises' => [
         'tabla' => 'cat_paises', 'pk' => 'id_pais', 'max' => 100, 'iso' => true,
-        'usos' => [['cartera_clientes', 'id_pais'], ['cartera_alianzas', 'id_pais'], ['tickets', 'id_pais']],
+        'usos' => [['cartera_clientes_paises', 'id_pais'], ['cartera_alianzas_paises', 'id_pais'], ['tickets', 'id_pais']],
     ],
     'erp' => [
         'tabla' => 'cat_erp', 'pk' => 'id_erp', 'max' => 100, 'fijo' => [1, 0],
@@ -29,7 +29,7 @@ const CATALOGOS = [
     ],
     'redes' => [
         'tabla' => 'cat_redes_sociales', 'pk' => 'id_red_social', 'max' => 80,
-        'usos' => [['cartera_clientes', 'id_red_social'], ['cartera_alianzas', 'id_red_social']],
+        'usos' => [['cartera_clientes_redes', 'id_red_social'], ['cartera_alianzas_redes', 'id_red_social']],
     ],
     'status' => [
         'tabla' => 'cat_status_comercial', 'pk' => 'id_status_comercial', 'max' => 100,

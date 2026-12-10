@@ -1,5 +1,6 @@
 import { formatearFecha } from './TraineeView.js';
 import { ESTATUS } from '../models/EntrevistaModel.js';
+import { CamposInvitacion, pintarEnvio } from '../../invitacionCorreo.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,6 +56,7 @@ export class EntrevistaView {
             estatus: $('filter-entrevista-estado'),
             desde: $('filter-entrevista-desde'),
             hasta: $('filter-entrevista-hasta'),
+            activo: $('filter-entrevista-activo'),   // por defecto solo candidatos activos
         };
 
         this.campos = {
@@ -66,7 +68,9 @@ export class EntrevistaView {
             enlace: $('interview-enlace'),
             estatus: $('interview-estado'),
             observaciones: $('interview-observaciones'),
+            responsable: $('interview-responsable'),
         };
+        this.inv = new CamposInvitacion('interview');   // correo, ubicación e información para el invitado
 
         // Paneles "Entrevistas" de los expedientes
         this.paneles = {
@@ -76,12 +80,16 @@ export class EntrevistaView {
 
         // El enlace solo se muestra si la entrevista es online
         this.campos.modalidad?.addEventListener('change', () => this.actualizarEnlace());
+        this.campos.candidato?.addEventListener('change', () => {
+            this.inv.ponerContacto({ correo: this.correoDe(this.campos.tipo.value, Number(this.campos.candidato.value)) });
+        });
     }
 
     actualizarEnlace() {
         if (this.grupoEnlace) {
             this.grupoEnlace.style.display = this.campos.modalidad.value === 'Online' ? 'block' : 'none';
         }
+        this.inv.cambiarModalidad(this.campos.modalidad.value === 'Presencial');
     }
 
     /* ---------- Eventos ---------- */
@@ -133,7 +141,8 @@ export class EntrevistaView {
         ['btn-cerrar-detalle-entrevista', 'btn-detalle-entrevista-cerrar'].forEach((id) => $(id)?.addEventListener('click', cb));
         this.detalle?.addEventListener('click', (e) => { if (e.target === this.detalle) cb(); });
     }
-    alAccionDetalle({ editar, realizada, cancelar }) {
+    alAccionDetalle({ editar, realizada, cancelar, correo }) {
+        $('btn-entrevista-correo')?.addEventListener('click', correo);
         $('btn-entrevista-editar')?.addEventListener('click', editar);
         $('btn-entrevista-realizada')?.addEventListener('click', realizada);
         $('btn-entrevista-cancelar')?.addEventListener('click', cancelar);
@@ -150,9 +159,11 @@ export class EntrevistaView {
             estatus: f.estatus?.value || 'todos',
             desde: f.desde?.value || '',
             hasta: f.hasta?.value || '',
+            activo: f.activo?.value || 'activos',
         };
     }
     limpiarFiltros() {
+        if (this.filtros.activo) this.filtros.activo.value = 'activos';
         const f = this.filtros;
         if (f.texto) f.texto.value = '';
         if (f.tipo) f.tipo.value = 'todos';
@@ -296,6 +307,16 @@ export class EntrevistaView {
         select.value = seleccionadoId ? String(seleccionadoId) : '';
     }
 
+    // Responsables (equipo de RH). Si el de la entrevista ya no está en la lista, se conserva.
+    llenarResponsables(lista, actual) {
+        const opciones = actual && !lista.some((r) => r.id === actual.id) ? [...lista, actual] : lista;
+        this.campos.responsable.innerHTML = opciones.map((r) => `<option value="${r.id}">${esc(r.nombre)}</option>`).join('');
+        if (actual) this.campos.responsable.value = String(actual.id);
+    }
+
+    // Correo conocido de un candidato; lo define el controlador
+    correoDe() { return ''; }
+
     abrirModalNueva({ fecha, tipo, candidatos, candidatoId }) {
         const c = this.campos;
         const hoy = hoyISO();
@@ -313,6 +334,7 @@ export class EntrevistaView {
         c.enlace.value = '';
         c.estatus.value = 'Programada';
         c.observaciones.value = '';
+        this.inv.llenar({ correo: candidatoId ? this.correoDe(tipo, candidatoId) : '' });
         this.mostrarModal();
     }
 
@@ -334,6 +356,8 @@ export class EntrevistaView {
         c.enlace.value = e.enlace || '';
         c.estatus.value = e.estatus;
         c.observaciones.value = e.observaciones || '';
+        const correo = e.correo_invitado || this.correoDe(e.tipo, e.candidato_id);
+        this.inv.llenar({ correo, ubicacion: e.ubicacion, indicaciones: e.indicaciones, enviar: Boolean(correo) });
         this.mostrarModal();
     }
 
@@ -355,6 +379,8 @@ export class EntrevistaView {
             enlace: c.enlace.value.trim(),
             estatus: c.estatus.value,
             observaciones: c.observaciones.value.trim(),
+            responsable_id: Number(c.responsable.value) || 0,
+            ...this.inv.leer(),
         };
     }
 
@@ -373,6 +399,11 @@ export class EntrevistaView {
         t('edet-fecha', formatearFecha(e.fecha));
         t('edet-hora', e.hora);
         t('edet-modalidad', e.modalidad);
+        t('edet-responsable', e.responsable || '-');
+        t('edet-ubicacion', e.ubicacion || '-');
+        pintarEnvio($('edet-correo'), $('btn-entrevista-correo'), e.envio, {
+            vigente: e.estatus === 'Programada' && e.fecha >= hoyISO(), cancelada: e.estatus === 'Cancelada',
+        });
         t('edet-observaciones', e.observaciones || 'Sin observaciones.');
 
         const badge = $('edet-estatus');

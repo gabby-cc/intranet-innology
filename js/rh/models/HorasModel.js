@@ -41,6 +41,7 @@ export class HorasModel {
         const datos = await api('horas.php');
         this.lista = datos.registros;
         this.mapa = datos.mapa;
+        this.mapaJcf = datos.mapa_jcf || {};   // { idChecador: idJoven }
         this.ultima = datos.ultima_importacion;
         return this.lista;
     }
@@ -49,9 +50,13 @@ export class HorasModel {
         return this.lista.find((h) => h.id === Number(id));
     }
 
-    filtrar({ texto = '', desde = '', hasta = '', estado = 'todos' } = {}) {
+    // activo: 'activos' (por defecto) | 'inactivos' | 'todos'  → según el trainee (sql/010)
+    filtrar({ texto = '', desde = '', hasta = '', estado = 'todos', activo = 'activos' } = {}) {
         const buscar = norm(texto);
         return this.lista.filter((h) => {
+            const traineeActivo = Number(h.trainee_activo ?? 1) === 1;
+            if (activo === 'activos' && !traineeActivo) return false;
+            if (activo === 'inactivos' && traineeActivo) return false;
             if (buscar && !norm(h.trainee_nombre).includes(buscar)) return false;
             if (desde && h.fecha < desde) return false;
             if (hasta && h.fecha > hasta) return false;
@@ -81,7 +86,8 @@ export class HorasModel {
 
         // Registros de un Trainee aplicando los filtros de su expediente (rango de fechas y estado)
     deTraineeFiltrados(traineeId, { desde = '', hasta = '', estado = 'todos' } = {}) {
-        return this.filtrar({ desde, hasta, estado }).filter((h) => h.trainee_id === Number(traineeId));
+        // 'todos': el expediente de un trainee inactivo también muestra sus horas
+        return this.filtrar({ desde, hasta, estado, activo: 'todos' }).filter((h) => h.trainee_id === Number(traineeId));
     }
 
     existe(traineeId, fecha) {
@@ -98,8 +104,8 @@ export class HorasModel {
         await this.cargar();
     }
 
-    async importar(registros, mapa) {
-        const resultado = await api('horas.php', { method: 'POST', body: { accion: 'importar', registros, mapa } });
+    async importar(datos) {   // { registros, mapa, registros_jcf, mapa_jcf }
+        const resultado = await api('horas.php', { method: 'POST', body: { accion: 'importar', ...datos } });
         await this.cargar();
         return resultado;
     }

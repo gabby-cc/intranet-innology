@@ -8,7 +8,9 @@ declare(strict_types=1);
  * Si smtp_host está vacío no se envía nada (devuelve false) y la intranet sigue funcionando con los avisos de la campana.
  *   - Puerto 465 → conexión cifrada desde el inicio (SSL).
  *   - Otro puerto (587, 25) → si el servidor ofrece STARTTLS, se cifra antes de mandar usuario y contraseña.
- * Nunca rompe la operación principal: los errores solo quedan en el log de PHP.
+ *   - La contraseña nunca se manda sin cifrar (salvo a un servidor de pruebas en esta misma computadora).
+ * Lo recomendado es poner la cuenta en php/correo_config.php (no se sube a Git); lo que diga ese archivo manda sobre la tabla.
+ * Nunca rompe la operación principal: el detalle técnico de los errores solo queda en el log de PHP.
  */
 
 /** Valores de la tabla configuracion (clave => valor). */
@@ -27,10 +29,26 @@ function leerConfiguracion(mysqli $c): array
     }
 }
 
+/** Tabla configuracion + php/correo_config.php (los datos no vacíos del archivo tienen prioridad). */
+function configuracionCorreo(mysqli $c): array
+{
+    $conf = leerConfiguracion($c);
+    $archivo = __DIR__ . '/correo_config.php';
+    if (is_file($archivo)) {
+        $propia = include $archivo;
+        foreach (is_array($propia) ? $propia : [] as $clave => $valor) {
+            if (trim((string)$valor) !== '') {
+                $conf[(string)$clave] = trim((string)$valor);
+            }
+        }
+    }
+    return $conf;
+}
+
 /** ¿Hay servidor de correo configurado? */
 function correoConfigurado(mysqli $c): bool
 {
-    return (leerConfiguracion($c)['smtp_host'] ?? '') !== '';
+    return (configuracionCorreo($c)['smtp_host'] ?? '') !== '';
 }
 
 /**
@@ -39,11 +57,23 @@ function correoConfigurado(mysqli $c): bool
  */
 function enviarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo): bool
 {
-    $conf = leerConfiguracion($c);
+    return intentarCorreo($c, $para, $asunto, $cuerpo) === null;
+}
+
+/**
+ * Igual que enviarCorreo (y opcionalmente con versión HTML), pero dice qué falló:
+ * devuelve null si se envió, o un mensaje que se le puede mostrar al usuario.
+ */
+function intentarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo, ?string $html = null): ?string
+{
+    $conf = configuracionCorreo($c);
     $host = $conf['smtp_host'] ?? '';
     $para = array_values(array_unique(array_filter($para, static fn($d): bool => (bool)filter_var($d, FILTER_VALIDATE_EMAIL))));
-    if ($host === '' || $para === []) {
-        return false;
+    if ($para === []) {
+        return 'No hay una dirección de correo válida.';
+    }
+    if ($host === '') {
+        return 'La intranet todavía no tiene una cuenta de correo configurada. Avisa al administrador.';
     }
     $puerto = (int)($conf['smtp_puerto'] ?? 0) ?: 587;
     $usuario = $conf['smtp_usuario'] ?? '';
@@ -52,10 +82,15 @@ function enviarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo): b
     $nombreRemitente = ($conf['empresa'] ?? '') !== '' ? $conf['empresa'] : 'Intranet Innology';
     if (!filter_var($remitente, FILTER_VALIDATE_EMAIL)) {
         error_log('[Innology] Correo no enviado: no hay un remitente válido (smtp_usuario o correo_empresa).');
-        return false;
+        return 'La cuenta de correo de la intranet está mal configurada. Avisa al administrador.';
+    }
+
+    if ($usuario !== '' && $clave === '') {
+        return 'Falta la contraseña de la cuenta de correo de la intranet. Avisa al administrador.';
     }
 
     $sock = null;
+    $fallo = 'No se pudo conectar con el servidor de correo.';   // mensaje para el usuario según el paso en que falle
     try {
         $destino = ($puerto === 465 ? 'ssl://' : 'tcp://') . $host . ':' . $puerto;
         $sock = @stream_socket_client($destino, $errno, $errstr, 15);
@@ -88,6 +123,8 @@ function enviarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo): b
         if ($codigo !== 220) {
             throw new RuntimeException('Saludo inesperado: ' . trim($texto));
         }
+        $fallo = 'No se pudo enviar el correo: el servidor de correo rechazó la conexión.';
+        $cifrada = $puerto === 465;
         $yo = 'intranet.local';
         $ehlo = $orden("EHLO {$yo}", [250]);
 
@@ -96,39 +133,62 @@ function enviarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo): b
             if (!stream_socket_enable_crypto($sock, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
                 throw new RuntimeException('No se pudo cifrar la conexión (STARTTLS).');
             }
+            $cifrada = true;
             $orden("EHLO {$yo}", [250]);
         }
 
         if ($usuario !== '') {
+            if (!$cifrada && !in_array($host, ['localhost', '127.0.0.1'], true)) {
+                throw new RuntimeException('El servidor no ofrece cifrado: no se manda la contraseña.');
+            }
+            $fallo = 'El servidor de correo no aceptó el usuario o la contraseña de la intranet. Avisa al administrador.';
             $orden('AUTH LOGIN', [334]);
             $orden(base64_encode($usuario), [334], '(usuario)');
             $orden(base64_encode($clave), [235], '(contraseña)');
         }
 
+        $fallo = 'El servidor de correo no aceptó el envío.';
         $orden("MAIL FROM:<{$remitente}>", [250]);
         foreach ($para as $d) {
+            $fallo = "El servidor de correo rechazó la dirección {$d}. Revisa que esté bien escrita.";
             $orden("RCPT TO:<{$d}>", [250, 251]);
         }
+        $fallo = 'El servidor de correo no aceptó el mensaje.';
         $orden('DATA', [354]);
 
-        $codificar = static fn(string $t): string => '=?UTF-8?B?' . base64_encode($t) . '?=';
+        // Los textos largos se parten (cada trozo codificado admite 75 caracteres)
+        $codificar = static fn(string $t): string => implode("\r\n ", array_map(
+            static fn(string $p): string => '=?UTF-8?B?' . base64_encode($p) . '?=',
+            mb_str_split($t, 12, 'UTF-8') ?: ['']
+        ));
+        $base64 = static fn(string $t): string => rtrim(chunk_split(base64_encode(str_replace("\n", "\r\n", str_replace("\r\n", "\n", $t))), 76, "\r\n"));
         $cabeceras = [
             'Date: ' . date('r'),
             'From: ' . $codificar($nombreRemitente) . " <{$remitente}>",
             'To: ' . implode(', ', $para),
             'Subject: ' . $codificar($asunto),
+            'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . substr(strrchr($remitente, '@'), 1) . '>',
             'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
         ];
-        $mensaje = implode("\r\n", $cabeceras) . "\r\n\r\n"
-            . rtrim(chunk_split(base64_encode(str_replace("\n", "\r\n", str_replace("\r\n", "\n", $cuerpo))), 76, "\r\n"));
-        $orden($mensaje . "\r\n.", [250]);
+        if ($html === null) {
+            $cabeceras[] = 'Content-Type: text/plain; charset=UTF-8';
+            $cabeceras[] = 'Content-Transfer-Encoding: base64';
+            $contenido = $base64($cuerpo);
+        } else {
+            $sep = 'innology_' . bin2hex(random_bytes(12));
+            $cabeceras[] = "Content-Type: multipart/alternative; boundary=\"{$sep}\"";
+            $contenido = '';
+            foreach (['plain' => $cuerpo, 'html' => $html] as $formato => $t) {
+                $contenido .= "--{$sep}\r\nContent-Type: text/{$formato}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $base64($t) . "\r\n";
+            }
+            $contenido .= "--{$sep}--";
+        }
+        $orden(implode("\r\n", $cabeceras) . "\r\n\r\n" . $contenido . "\r\n.", [250], '(mensaje)');
         @fwrite($sock, "QUIT\r\n");
-        return true;
+        return null;
     } catch (Throwable $e) {
         error_log('[Innology] Correo no enviado: ' . $e->getMessage());
-        return false;
+        return $fallo;
     } finally {
         if (is_resource($sock)) {
             fclose($sock);

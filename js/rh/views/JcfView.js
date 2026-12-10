@@ -1,4 +1,4 @@
-import { formatearFecha } from './TraineeView.js';
+import { formatearFecha, BADGE_INACTIVO, marcarInactivo } from './TraineeView.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,18 +32,21 @@ export class JcfView {
             profesion: $('filter-jcf-profesion'),
             experiencia: $('filter-jcf-experiencia'),
             estatus: $('filter-jcf-estado'),
+            activo: $('filter-jcf-activo'),   // por defecto "Solo activos"
         };
 
         this.campos = {
             nombre: $('jcf-nombre'),
             apellidos: $('jcf-apellidos'),
             telefono: $('jcf-telefono'),
+            correo: $('jcf-correo'),
             fecha_nacimiento: $('jcf-fecha-nacimiento'),
             direccion: $('jcf-direccion'),
             experiencia: $('jcf-experiencia'),
             profesion: $('jcf-profesion'),
             estatus: $('jcf-estado'),
             observaciones: $('jcf-observaciones'),
+            activo: $('jcf-activo'),
             fecha_registro: $('jcf-fecha-registro'),
         };
 
@@ -73,8 +76,9 @@ export class JcfView {
     }
     alVolver(cb) { $('btn-volver-jcf')?.addEventListener('click', cb); }
     alEditarExpediente(cb) { $('btn-editar-jcf')?.addEventListener('click', cb); }
-    alCambiarEstatusExpediente(cb) {
-        $('exp-jcf-select-estado')?.addEventListener('change', (e) => cb(e.target.value));
+    // Selector "Activo / Inactivo" del expediente (el Estado se cambia con "Editar datos")
+    alCambiarActivoExpediente(cb) {
+        $('exp-jcf-select-activo')?.addEventListener('change', (e) => cb(e.target.value));
     }
 
     /* ---------- Filtros ---------- */
@@ -85,6 +89,7 @@ export class JcfView {
             profesion: f.profesion?.value || '',
             experiencia: f.experiencia?.value || '',
             estatus: f.estatus?.value || 'todos',
+            activo: f.activo?.value || 'activos',
         };
     }
 
@@ -103,9 +108,9 @@ export class JcfView {
             return;
         }
         this.tbody.innerHTML = registros.map((j) => `
-            <tr class="ticket-row">
+            <tr class="ticket-row${j.activo === 0 ? ' fila-inactiva' : ''}">
                 <td class="ticket-id">${idVisible(j.id)}</td>
-                <td><strong>${esc(j.nombre)} ${esc(j.apellidos)}</strong></td>
+                <td><strong>${esc(j.nombre)} ${esc(j.apellidos)}</strong>${j.activo === 0 ? BADGE_INACTIVO : ''}</td>
                 <td>${esc(j.telefono) || '-'}</td>
                 <td>${esc(j.experiencia) || '-'}</td>
                 <td>${esc(j.profesion)}</td>
@@ -155,6 +160,7 @@ export class JcfView {
 
         Object.values(c).forEach((el) => { if (el) el.value = ''; });
         c.estatus.value = 'Pendiente';
+        if (c.activo) c.activo.value = '1';
         c.fecha_registro.value = new Date().toLocaleDateString('en-CA');
         c.fecha_registro.readOnly = true;
 
@@ -195,8 +201,10 @@ export class JcfView {
 
         poner('exp-jcf-id', idVisible(j.id));
         poner('exp-jcf-nombre', nombreCompleto);
+        marcarInactivo($('exp-jcf-nombre'), j.activo === 0);
         poner('exp-jcf-nombre-completo', nombreCompleto);
         poner('exp-jcf-telefono', j.telefono || '-');
+        poner('exp-jcf-correo', j.correo || '-');
         poner('exp-jcf-fecha-nacimiento', formatearFecha(j.fecha_nacimiento));
         poner('exp-jcf-direccion', j.direccion || '-');
         poner('exp-jcf-experiencia', j.experiencia || '-');
@@ -208,8 +216,11 @@ export class JcfView {
         badge.textContent = j.estatus;
         badge.className = claseBadge(j.estatus);
 
-        const select = $('exp-jcf-select-estado');
-        if (select) select.value = j.estatus;
+        const select = $('exp-jcf-select-activo');
+        if (select) {
+            select.value = j.activo === 0 ? '0' : '1';
+            select.classList.toggle('select-inactivo', j.activo === 0);   // en rojo si está inactivo
+        }
     }
 
     activarPestana(nombre) {
@@ -219,7 +230,7 @@ export class JcfView {
             tab.style.color = activa ? 'var(--primary-red)' : 'var(--text-light)';
             tab.style.borderBottomColor = activa ? 'var(--primary-red)' : 'transparent';
         });
-        ['general', 'entrevistas', 'documentos'].forEach((n) => {
+        ['general', 'entrevistas', 'documentos', 'asistencia'].forEach((n) => {
             const panel = $('exp-jcf-panel-' + n);
             if (panel) panel.style.display = n === nombre ? 'block' : 'none';
         });

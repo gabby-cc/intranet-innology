@@ -14,12 +14,19 @@ export class JcfModel {
         return this.lista.find((j) => j.id === Number(id));
     }
 
-    filtrar({ texto = '', estatus = 'todos', profesion = '', experiencia = '' } = {}) {
+    /** activo: 'activos' (por defecto) | 'inactivos' | 'todos' */
+    porActivo(activo = 'activos') {
+        if (activo === 'todos') return this.lista;
+        const quiero = activo === 'inactivos' ? 0 : 1;
+        return this.lista.filter((j) => Number(j.activo ?? 1) === quiero);
+    }
+
+    filtrar({ texto = '', estatus = 'todos', profesion = '', experiencia = '', activo = 'activos' } = {}) {
         const buscar = texto.toLowerCase().trim();
         const prof = profesion.toLowerCase().trim();
         const exp = experiencia.toLowerCase().trim();
 
-        return this.lista.filter((j) => {
+        return this.porActivo(activo).filter((j) => {
             if (buscar && !`${j.nombre} ${j.apellidos}`.toLowerCase().includes(buscar)) return false;
             if (prof && !(j.profesion || '').toLowerCase().includes(prof)) return false;
             if (exp && !(j.experiencia || '').toLowerCase().includes(exp)) return false;
@@ -28,10 +35,12 @@ export class JcfModel {
         });
     }
 
-    contarPorEstatus() {
-        const cuenta = (e) => this.lista.filter((j) => j.estatus === e).length;
+    // Los contadores de arriba siguen al filtro Activo/Inactivo (por defecto cuentan solo activos)
+    contarPorEstatus(activo = 'activos') {
+        const lista = this.porActivo(activo);
+        const cuenta = (e) => lista.filter((j) => j.estatus === e).length;
         return {
-            total: this.lista.length,
+            total: lista.length,
             pendientes: cuenta('Pendiente'),
             aprobados: cuenta('Aprobado'),
             rechazados: cuenta('Rechazado'),
@@ -45,6 +54,11 @@ export class JcfModel {
 
     async actualizar(id, datos) {
         await api('jcf.php', { method: 'POST', body: { accion: 'actualizar', id, ...datos } });
+        await this.cargar();
+    }
+
+    async cambiarActivo(id, activo) {
+        await api('jcf.php', { method: 'POST', body: { accion: 'cambiar_activo', id, activo: String(activo) } });
         await this.cargar();
     }
 

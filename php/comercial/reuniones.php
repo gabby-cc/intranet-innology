@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../conexion.php';
 require_once __DIR__ . '/_comun.php';
+require_once __DIR__ . '/../_invitaciones.php';   // correo a la persona con la que es la reunión
 
 const ESTATUS = ['Programada', 'Realizada', 'Cancelada', 'Reprogramada'];
 const MODALIDADES = ['En línea', 'Presencial'];
@@ -15,6 +16,7 @@ const SQL_REUNIONES = "
            TIME_FORMAT(r.hora_inicio, '%H:%i') AS hora_inicio,
            TIME_FORMAT(r.hora_fin, '%H:%i') AS hora_fin,
            r.modalidad, r.liga_meet, r.descripcion, r.estatus,
+           r.nombre_invitado, r.correo_invitado, r.ubicacion, r.indicaciones,
            r.id_usuario_responsable, CONCAT(resp.nombre, ' ', resp.apellido_paterno) AS responsable,
            r.id_usuario_registro, CONCAT(reg.nombre, ' ', reg.apellido_paterno) AS registrado_por
     FROM reuniones_comerciales r
@@ -129,6 +131,10 @@ function limpiarReunion(mysqli $c, array $in): array
         throw new InvalidArgumentException('Selecciona un responsable válido.');
     }
     if ($d['modalidad'] === 'Presencial') $d['liga_meet'] = null;
+    $d['inv'] = limpiarInvitacion($c, $in, [   // invitación por correo (php/_invitaciones.php)
+        'presencial' => $d['modalidad'] === 'Presencial', 'enlace' => $d['liga_meet'],
+        'fecha' => $d['fecha'], 'hora' => $d['hora_inicio'], 'estatus' => $d['estatus'],
+    ], true);
     return $d;
 }
 
@@ -140,17 +146,18 @@ try {
         /* Opciones para los desplegables del formulario */
         if (isset($_GET['opciones'])) {
             $lista = static fn (string $sql): array => array_map(
-                static fn (array $f): array => ['id' => (int)$f['id'], 'nombre' => $f['nombre']],
+                static fn (array $f): array => ['id' => (int)$f['id'], 'nombre' => $f['nombre'], 'contacto' => $f['contacto'], 'correo' => $f['correo']],
                 $conexion->query($sql)->fetch_all(MYSQLI_ASSOC)
             );
             responder(200, ['ok' => true, 'data' => [
-                'clientes' => $lista("SELECT id_cartera_cliente AS id, CONCAT(COALESCE(numero_registro, ''), ' · ', empresa) AS nombre FROM cartera_clientes ORDER BY empresa"),
-                'alianzas' => $lista("SELECT id_cartera_alianza AS id, CONCAT(COALESCE(numero_registro, ''), ' · ', empresa) AS nombre FROM cartera_alianzas ORDER BY empresa"),
+                'clientes' => $lista("SELECT id_cartera_cliente AS id, CONCAT(COALESCE(numero_registro, ''), ' · ', empresa) AS nombre, contacto_nombre AS contacto, contacto_correo AS correo FROM cartera_clientes ORDER BY empresa"),
+                'alianzas' => $lista("SELECT id_cartera_alianza AS id, CONCAT(COALESCE(numero_registro, ''), ' · ', empresa) AS nombre, contacto_nombre AS contacto, contacto_correo AS correo FROM cartera_alianzas ORDER BY empresa"),
                 // Responsables: empleados activos con el módulo Comercial (lo decide la base: roles_modulos / usuario_permisos)
                 'responsables' => array_map(
                     static fn (array $e): array => ['id' => (int)$e['id_empleado'], 'nombre' => trim($e['nombre'] . ' ' . $e['apellido_paterno'])],
                     empleadosConModulo($conexion, MOD_COMERCIAL)
                 ),
+                'direccion' => direccionEmpresa($conexion) ?? '',
             ]]);
         }
 
@@ -163,8 +170,9 @@ try {
             $where = " WHERE $col = " . (int)($_GET['id'] ?? 0);
         }
         $res = $conexion->query(SQL_REUNIONES . $where . ' ORDER BY r.fecha ASC, r.hora_inicio ASC');
+        $envios = ultimosEnvios($conexion, 'reunion');   // último correo de cada reunión (o que falló)
         responder(200, ['ok' => true, 'data' => array_map(
-            static fn (array $r): array => normalizarReunion($r, $usuario),
+            static fn (array $r): array => normalizarReunion($r, $usuario) + ['envio' => $envios[(int)$r['id']] ?? null],
             $res->fetch_all(MYSQLI_ASSOC)
         )]);
     }
@@ -181,19 +189,22 @@ try {
             $uid = $usuario['id_empleado'];
             $st = $conexion->prepare(
                 'INSERT INTO reuniones_comerciales (id_cartera_cliente, id_cartera_alianza, titulo, fecha, hora_inicio, hora_fin,
-                        id_usuario_responsable, modalidad, liga_meet, descripcion, estatus, id_usuario_registro)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                        id_usuario_responsable, modalidad, liga_meet, descripcion, estatus, id_usuario_registro,
+                        nombre_invitado, correo_invitado, ubicacion, indicaciones)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->bind_param(
-                'iissssissssi',
+                'iissssissssissss',
                 $d['id_cartera_cliente'], $d['id_cartera_alianza'], $d['titulo'], $d['fecha'], $d['hora_inicio'], $d['hora_fin'],
-                $d['responsable'], $d['modalidad'], $d['liga_meet'], $d['descripcion'], $d['estatus'], $uid
+                $d['responsable'], $d['modalidad'], $d['liga_meet'], $d['descripcion'], $d['estatus'], $uid,
+                $d['inv']['nombre_invitado'], $d['inv']['correo_invitado'], $d['inv']['ubicacion'], $d['inv']['indicaciones']
             );
             $st->execute();
             $id = (int)$conexion->insert_id;
             avisarReunionComercial($conexion, $id, 'Nueva reunión comercial', $usuario);
             bitacora($conexion, 'reuniones_comerciales', 'INSERT', $id, "Se programó la reunión {$d['titulo']}", $uid);
-            responder(201, ['ok' => true, 'data' => ['id' => $id]]);
+            $correo = $d['inv']['enviar'] ? enviarInvitacion($conexion, 'reunion', $id, $uid) : null;
+            responder(201, ['ok' => true, 'data' => ['id' => $id, 'correo' => $correo]]);
 
         case 'actualizar':
             $id = (int)($in['id'] ?? 0);
@@ -210,13 +221,15 @@ try {
             $st = $conexion->prepare(
                 'UPDATE reuniones_comerciales
                  SET id_cartera_cliente = ?, id_cartera_alianza = ?, titulo = ?, fecha = ?, hora_inicio = ?, hora_fin = ?,
-                     id_usuario_responsable = ?, modalidad = ?, liga_meet = ?, descripcion = ?, estatus = ?
+                     id_usuario_responsable = ?, modalidad = ?, liga_meet = ?, descripcion = ?, estatus = ?,
+                     nombre_invitado = ?, correo_invitado = ?, ubicacion = ?, indicaciones = ?
                  WHERE id_reunion = ?'
             );
             $st->bind_param(
-                'iissssissssi',
+                'iissssissssssssi',
                 $d['id_cartera_cliente'], $d['id_cartera_alianza'], $d['titulo'], $d['fecha'], $d['hora_inicio'], $d['hora_fin'],
-                $d['responsable'], $d['modalidad'], $d['liga_meet'], $d['descripcion'], $d['estatus'], $id
+                $d['responsable'], $d['modalidad'], $d['liga_meet'], $d['descripcion'], $d['estatus'],
+                $d['inv']['nombre_invitado'], $d['inv']['correo_invitado'], $d['inv']['ubicacion'], $d['inv']['indicaciones'], $id
             );
             $st->execute();
             // Estas descripciones las usa el Inicio para avisar de reuniones reprogramadas o canceladas
@@ -236,7 +249,16 @@ try {
                 avisarReunionComercial($conexion, $id, 'Reunión comercial actualizada', $usuario);
             }
             bitacora($conexion, 'reuniones_comerciales', 'UPDATE', $id, $descripcion, $usuario['id_empleado']);
-            responder(200, ['ok' => true, 'data' => ['id' => $id, 'estatus' => $d['estatus']]]);
+            $correo = $d['inv']['enviar'] ? enviarInvitacion($conexion, 'reunion', $id, $usuario['id_empleado']) : null;
+            responder(200, ['ok' => true, 'data' => ['id' => $id, 'estatus' => $d['estatus'], 'correo' => $correo]]);
+
+        /* Enviar / reenviar el correo (botón del detalle) */
+        case 'enviar_correo':
+            $id = (int)($in['id'] ?? 0);
+            $actual = obtenerReunion($conexion, $id, $usuario);
+            if (!$actual) responder(404, ['ok' => false, 'error' => 'La reunión no existe.']);
+            if (!$actual['puede_modificar']) exigirAdmin($usuario);
+            responder(200, ['ok' => true, 'data' => ['id' => $id, 'correo' => enviarInvitacion($conexion, 'reunion', $id, $usuario['id_empleado'], true)]]);
 
         case 'cambiar_estatus':
             $id = (int)($in['id'] ?? 0);
@@ -256,7 +278,9 @@ try {
                 avisarReunionComercial($conexion, $id, "Reunión comercial: {$estatus}", $usuario);
                 bitacora($conexion, 'reuniones_comerciales', 'UPDATE', $id, $descripcion, $usuario['id_empleado']);
             }
-            responder(200, ['ok' => true, 'data' => ['id' => $id]]);
+            // Si se cancela y ya se le había invitado, se le avisa
+            $correo = $estatus === 'Cancelada' ? enviarInvitacion($conexion, 'reunion', $id, $usuario['id_empleado']) : null;
+            responder(200, ['ok' => true, 'data' => ['id' => $id, 'correo' => $correo]]);
 
         default:
             responder(400, ['ok' => false, 'error' => 'Acción no reconocida.']);

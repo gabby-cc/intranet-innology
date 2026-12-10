@@ -2,6 +2,7 @@ import { ReunionModel } from '../models/ReunionModel.js';
 import { CalendarioView } from '../views/CalendarioView.js';
 import { lunesDe } from '../views/CalendarioView.js';
 import { hoyISO, isoDe, fechaDeISO } from '../views/util.js';
+import { avisarCorreo, confirmarReenvio } from '../../invitacionCorreo.js';
 
 const POR_PAGINA = 6;
 
@@ -30,7 +31,8 @@ export class CalendarioController {
         v.alClicCalendario((id) => this.verDetalle(id), (fecha) => this.abrirFormulario(null, fecha));
         v.alClicTabla((id) => this.verDetalle(id));
         v.alClicNueva(() => this.abrirFormulario(null));
-        v.alCambiarTipo(() => this.cargarEmpresas());
+        v.alCambiarTipo(() => { this.cargarEmpresas(); this.ponerContacto(); });
+        v.alCambiarEmpresa(() => this.ponerContacto());
         v.alCambiarModalidad(() => v.mostrarLiga());
         v.alGuardar(() => this.guardar());
         v.alCerrarModal(() => this.cerrarModal());
@@ -39,6 +41,7 @@ export class CalendarioController {
             editar: () => this.editarDesdeDetalle(),
             realizada: () => this.cambiarEstatus('Realizada'),
             cancelar: () => this.cambiarEstatus('Cancelada'),
+            correo: () => this.enviarCorreo(),
         });
     }
 
@@ -120,6 +123,19 @@ export class CalendarioController {
         this.view.llenarEmpresas(tipo ? this.empresasDelTipo(tipo) : [], seleccionada);
     }
 
+    // Al elegir la empresa se propone su contacto: el de la cartera o, si falta, el de la última reunión con ella
+    ponerContacto() {
+        const { tipo_cartera, id_empresa } = this.view.campos;
+        const id = Number(id_empresa.value);
+        const empresa = id ? this.empresasDelTipo(tipo_cartera.value).find((e) => e.id === id) : null;
+        const clave = tipo_cartera.value === 'alianza' ? 'id_cartera_alianza' : 'id_cartera_cliente';
+        const previa = [...this.model.lista].reverse().find((r) => id && r[clave] === id && r.correo_invitado);
+        this.view.inv.ponerContacto({
+            nombre: empresa?.contacto || previa?.nombre_invitado || '',
+            correo: empresa?.correo || previa?.correo_invitado || '',
+        });
+    }
+
         async abrirFormulario(reunion, fecha = null) {
         try {
             await this.model.cargarOpciones();      // por si se registraron empresas nuevas
@@ -138,6 +154,8 @@ export class CalendarioController {
             tipo_cartera: 'cliente',
         });
         this.cargarEmpresas(reunion ? (reunion.id_cartera_cliente ?? reunion.id_cartera_alianza) : '');
+        // Reunión anterior a esta función (sin datos de invitado): se propone el contacto de la empresa
+        if (reunion && !reunion.correo_invitado && !reunion.nombre_invitado) this.ponerContacto();
     }
 
     cerrarModal() {
@@ -157,7 +175,11 @@ export class CalendarioController {
         if (!d.hora_inicio) return 'La hora de inicio es obligatoria.';
         if (d.hora_fin && d.hora_fin <= d.hora_inicio) return 'La hora de finalización debe ser posterior a la de inicio.';
         if (!d.id_usuario_responsable) return 'Selecciona un responsable.';
-        return null;
+        return this.view.inv.validar(d, {
+            presencial: d.modalidad === 'Presencial',
+            enlace: d.liga_meet,
+            vigente: ['Programada', 'Reprogramada'].includes(d.estatus) && d.fecha >= hoyISO(),
+        });
     }
 
     async guardar() {
@@ -167,9 +189,11 @@ export class CalendarioController {
 
         this.view.bloquearGuardar(true);
         try {
-            if (this.editandoId) await this.model.actualizar(this.editandoId, datos);
-            else await this.model.crear(datos);
+            const { correo } = this.editandoId
+                ? await this.model.actualizar(this.editandoId, datos)
+                : await this.model.crear(datos);
             this.cerrarModal();
+            avisarCorreo(correo);
             this.ref = fechaDeISO(datos.fecha);     // se muestra el periodo de la reunión guardada
             this.pagina = 1;
             this.render();
@@ -198,13 +222,32 @@ export class CalendarioController {
     async cambiarEstatus(estatus) {
         const r = this.model.obtener(this.detalleId);
         if (!r) return;
-        if (estatus === 'Cancelada' && !confirm(`¿Cancelar la reunión "${r.titulo}"?`)) return;
+        if (estatus === 'Cancelada' && !confirm(`¿Cancelar la reunión "${r.titulo}"?${r.envio ? '\n\nSi ya se había invitado a la persona, se le avisará por correo.' : ''}`)) return;
         try {
-            await this.model.cambiarEstatus(r.id, estatus);
+            const { correo } = await this.model.cambiarEstatus(r.id, estatus);
             this.render();
             this.verDetalle(r.id);
+            avisarCorreo(correo);
         } catch (e) {
             alert('No se pudo actualizar el estado: ' + e.message);
+        }
+    }
+
+    // Botón "Enviar / Reenviar correo" del detalle
+    async enviarCorreo() {
+        const r = this.model.obtener(this.detalleId);
+        if (!r || !confirmarReenvio(r.envio)) return;
+        const boton = document.getElementById('btn-reunion-correo');
+        boton.disabled = true;
+        boton.textContent = 'Enviando…';
+        try {
+            const { correo } = await this.model.enviarCorreo(r.id);
+            avisarCorreo(correo, { guardado: false });
+        } catch (e) {
+            alert('No se pudo enviar el correo: ' + e.message);
+        } finally {
+            boton.disabled = false;
+            this.verDetalle(r.id);
         }
     }
 

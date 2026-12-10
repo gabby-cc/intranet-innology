@@ -66,6 +66,7 @@ export class HorasView {
             desde: $('filter-horas-desde'),
             hasta: $('filter-horas-hasta'),
             estado: $('filter-horas-estado'),
+            activo: $('filter-horas-activo'),   // por defecto solo trainees activos
         };
 
         this.campos = {
@@ -88,7 +89,10 @@ export class HorasView {
 
     /* ---------- Eventos ---------- */
     alClicNuevo(cb) { $('btn-nuevo-registro-horas')?.addEventListener('click', cb); }
-    alClicImportar(cb) { $('btn-importar-excel')?.addEventListener('click', cb); }
+    // El mismo Excel sirve para Trainees y JCF: hay un botón en cada pestaña
+    alClicImportar(cb) {
+        ['btn-importar-excel', 'btn-jcf-importar'].forEach((id) => $(id)?.addEventListener('click', cb));
+    }
     alCambiarFiltros(cb) {
         Object.values(this.filtros).forEach((el) => {
             if (!el) return;
@@ -159,7 +163,7 @@ export class HorasView {
     alCambiarAsignacion(cb) {
         $('import-empleados-tbody')?.addEventListener('change', (e) => {
             const sel = e.target.closest('select[data-emp]');
-            if (sel) cb(sel.dataset.emp, Number(sel.value) || 0);
+            if (sel) cb(sel.dataset.emp, Number(sel.value) || 0, sel.dataset.tipo);
         });
     }
 
@@ -170,6 +174,7 @@ export class HorasView {
             desde: f.desde?.value || '',
             hasta: f.hasta?.value || '',
             estado: f.estado?.value || 'todos',
+            activo: f.activo?.value || 'activos',
         };
     }
 
@@ -244,6 +249,11 @@ export class HorasView {
                             <option value="Incompleto">Incompleto</option>
                             <option value="Retardo">Con retardo</option>
                         </select>
+                    </div>
+                    <div class="rango-rapido">
+                        <button type="button" class="btn-secondary" data-rango="hoy">Hoy</button>
+                        <button type="button" class="btn-secondary" data-rango="semana">Esta semana</button>
+                        <button type="button" class="btn-secondary" data-rango="semana-anterior">Semana anterior</button>
                     </div>
                     <button class="btn-secondary" data-action="limpiar" style="width:auto; padding:8px 16px;">Limpiar filtros</button>
                 </div>
@@ -343,7 +353,12 @@ export class HorasView {
 
     cerrarImportacion() { if (this.importModal) ocultar(this.importModal); }
 
-    mostrarPaso2({ archivo, inicio, fin, totalEmpleados, totalRegistros }, empleados, opciones, mapa) {
+    mostrarPaso2({ archivo, inicio, fin, totalEmpleados, totalRegistros }, empleados, { trainees, jovenes, mapa, mapaJcf }) {
+        const selector = (tipo, emp, opciones, elegido) => `
+            <select class="form-control" data-emp="${esc(emp.id)}" data-tipo="${tipo}">
+                <option value="">— No importar —</option>
+                ${opciones.map((o) => `<option value="${o.id}" ${elegido === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}
+            </select>`;
         $('import-resumen').innerHTML =
             `<strong>${esc(archivo)}</strong><br>
              Periodo: ${formatearFecha(inicio)} al ${formatearFecha(fin)} ·
@@ -354,12 +369,8 @@ export class HorasView {
                 <td>${esc(emp.id)}</td>
                 <td>${esc(emp.nombre) || '<em style="color:#9CA3AF;">sin nombre</em>'}</td>
                 <td>${emp.registros.length}</td>
-                <td>
-                    <select class="form-control" data-emp="${esc(emp.id)}">
-                        <option value="">— No importar —</option>
-                        ${opciones.map((o) => `<option value="${o.id}" ${mapa[emp.id] === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}
-                    </select>
-                </td>
+                <td>${selector('trainee', emp, trainees, mapa[emp.id])}</td>
+                <td>${selector('jcf', emp, jovenes, mapaJcf[emp.id])}</td>
             </tr>`).join('');
 
         this.paso1.style.display = 'none';
@@ -367,21 +378,22 @@ export class HorasView {
         this.btnConfirmar.style.display = 'inline-block';
     }
 
-    renderVistaPrevia(lista, { nuevos, incompletos, duplicados, sinAsignar }) {
+    renderVistaPrevia(lista, { nuevos, nuevosJcf, incompletos, duplicados, sinAsignar }) {
         $('import-conteos').textContent =
-            `${nuevos} registros nuevos (${incompletos} incompletos) · ${duplicados} duplicados que se omitirán · ${sinAsignar} empleados sin asignar`;
+            `${nuevos - nuevosJcf} registros nuevos de Trainees (${incompletos} incompletos) · ${nuevosJcf} asistencias nuevas de JCF · ${duplicados} duplicados que se omitirán · ${sinAsignar} empleados sin asignar`;
 
         $('import-preview-tbody').innerHTML = lista.length === 0
-            ? '<tr><td colspan="5" style="text-align:center;padding:30px;color:#9CA3AF;">Asigna al menos un empleado a un Trainee para ver la vista previa.</td></tr>'
+            ? '<tr><td colspan="6" style="text-align:center;padding:30px;color:#9CA3AF;">Asigna al menos un empleado a un Trainee o a un joven JCF para ver la vista previa.</td></tr>'
             : lista.map((r) => {
                 let resultado = '<span class="status-badge-active">Correcto</span>';
                 if (r.duplicado) resultado = '<span class="status-badge-inactive">Ya existe (se omite)</span>';
-                else if (!r.salida) resultado = '<span class="status-badge-warning">Incompleto</span>';
+                else if (r.tipo === 'Trainee' && !r.salida) resultado = '<span class="status-badge-warning">Incompleto</span>';
                 return `<tr>
-                    <td>${esc(r.trainee_nombre)}</td>
+                    <td>${esc(r.nombre)}</td>
+                    <td>${r.tipo}</td>
                     <td>${formatearFecha(r.fecha)}</td>
                     <td>${esc(r.entrada)}</td>
-                    <td>${r.salida ? esc(r.salida) : '<span style="color:#F59E0B;">Falta</span>'}</td>
+                    <td>${r.tipo === 'JCF' ? 'No aplica' : r.salida ? esc(r.salida) : '<span style="color:#F59E0B;">Falta</span>'}</td>
                     <td>${resultado}</td>
                 </tr>`;
             }).join('');

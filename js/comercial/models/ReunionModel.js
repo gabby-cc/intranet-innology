@@ -38,18 +38,19 @@ export class ReunionModel {
     }
 
     async crear(datos) {
-        const { id } = await api('reuniones.php', { method: 'POST', body: { accion: 'crear', ...datos } });
-        await this.cargar();
-        return id;
+        return this.enviar({ accion: 'crear', ...datos });
     }
 
-    async actualizar(id, datos) {
-        await api('reuniones.php', { method: 'POST', body: { accion: 'actualizar', id, ...datos } });
+    // Las operaciones devuelven { id, correo }: correo = cómo salió el envío (o null si no se pidió)
+    async enviar(body) {
+        const r = await api('reuniones.php', { method: 'POST', body });
         await this.cargar();
+        return r;
     }
 
-    async cambiarEstatus(id, estatus) {
-        await api('reuniones.php', { method: 'POST', body: { accion: 'cambiar_estatus', id, estatus } });
-        await this.cargar();
-    }
+    enviarCorreo(id) { return this.enviar({ accion: 'enviar_correo', id }); }
+
+    actualizar(id, datos) { return this.enviar({ accion: 'actualizar', id, ...datos }); }
+
+    cambiarEstatus(id, estatus) { return this.enviar({ accion: 'cambiar_estatus', id, estatus }); }
 }

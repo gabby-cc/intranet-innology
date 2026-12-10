@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 require_once __DIR__ . '/../_notificaciones.php';
+require_once __DIR__ . '/../_invitaciones.php';   // correo a los participantes
 
 const ESTATUS_REUNION = ['Programada', 'En proceso', 'Completada', 'Cancelada'];
 const MODALIDADES_REUNION = ['Online', 'Presencial'];
@@ -25,6 +26,12 @@ function sqlReunionDelUsuario(array $sesion): string
         return "(r.id_cliente_creador = {$id} OR EXISTS (SELECT 1 FROM reunion_participantes p WHERE p.id_reunion = r.id_reunion AND p.id_cliente = {$id}))";
     }
     return "(r.id_empleado_creador = {$id} OR EXISTS (SELECT 1 FROM reunion_participantes p WHERE p.id_reunion = r.id_reunion AND p.id_empleado = {$id}))";
+}
+
+/** Id del empleado que hace la petición (null si es un cliente). */
+function idEmpleadoDeSesion(array $sesion): ?int
+{
+    return ($sesion['tipo'] ?? '') === 'cliente' ? null : (int)$sesion['id'];
 }
 
 function esCreadorDe(array $sesion, array $fila): bool
@@ -47,7 +54,7 @@ function consultarReuniones(mysqli $c, array $sesion, ?int $idReunion = null): a
     }
 
     $filas = $c->query(
-        'SELECT r.id_reunion, r.titulo, r.fecha, TIME_FORMAT(r.hora, \'%H:%i\') AS hora, r.modalidad, r.enlace, r.estatus,
+        'SELECT r.id_reunion, r.titulo, r.fecha, TIME_FORMAT(r.hora, \'%H:%i\') AS hora, r.modalidad, r.enlace, r.ubicacion, r.indicaciones, r.estatus,
                 r.id_empleado_creador, r.id_cliente_creador,
                 e.nombre AS e_n, e.apellido_paterno AS e_ap, e.apellido_materno AS e_am, cl.nombre_contacto AS c_nombre
          FROM reuniones r
@@ -81,7 +88,8 @@ function consultarReuniones(mysqli $c, array $sesion, ?int $idReunion = null): a
         ];
     }
 
-    return array_map(static function (array $f) use ($sesion, $esAdmin, $participantes): array {
+    $envios = resumenEnviosCalendario($c);
+    return array_map(static function (array $f) use ($sesion, $esAdmin, $participantes, $envios): array {
         $creador = nombreEmpleado($f['e_n'], $f['e_ap'], $f['e_am']);
         return [
             'id'            => (int)$f['id_reunion'],
@@ -92,6 +100,9 @@ function consultarReuniones(mysqli $c, array $sesion, ?int $idReunion = null): a
             'estado'        => (string)$f['estatus'],
             'modalidad'     => (string)$f['modalidad'],
             'enlace'        => (string)($f['enlace'] ?? ''),
+            'ubicacion'     => (string)($f['ubicacion'] ?? ''),
+            'indicaciones'  => (string)($f['indicaciones'] ?? ''),
+            'envios'        => $envios[(int)$f['id_reunion']] ?? null,   // correos: ['enviados' => n, 'errores' => n]
             'creador'       => $creador !== '' ? $creador : (string)($f['c_nombre'] ?? ''),
             'participantes' => $participantes[(int)$f['id_reunion']] ?? [],
             'puedeEditar'   => $esAdmin || esCreadorDe($sesion, $f),

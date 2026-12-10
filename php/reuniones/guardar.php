@@ -3,10 +3,10 @@ declare(strict_types=1);
 
 /**
  * POST /php/reuniones/guardar.php
- * Cuerpo (JSON): { id?, titulo, fecha (AAAA-MM-DD), hora (HH:MM), estado, modalidad, enlace?, participantes: ["E-12", "C-5"] }
+ * Cuerpo (JSON): { id?, titulo, fecha (AAAA-MM-DD), hora (HH:MM), estado, modalidad, enlace?, ubicacion?, indicaciones?, enviar_correo?, participantes: ["E-12", "C-5"] }
  *
  * Sin id crea la reunión (debe ser al menos para mañana). Con id la edita (solo quien la creó o Administración).
- * Avisa a los invitados nuevos; si la reunión se cancela, avisa a todos.
+ * Avisa en la campana a los invitados nuevos, y a todos si la reunión cambia o se cancela. Con enviar_correo, también por correo.
  */
 
 require_once __DIR__ . '/_reuniones.php';
@@ -51,11 +51,30 @@ try {
     }
     $enlaceBD = $enlace !== '' ? $enlace : null;
 
+    $ubicacion = $modalidad === 'Presencial' ? mb_substr($texto('ubicacion'), 0, 500) : '';
+    if ($modalidad === 'Presencial' && $ubicacion === '') {
+        $ubicacion = direccionEmpresa($conexion) ?? '';
+    }
+    $ubicacionBD = $ubicacion !== '' ? $ubicacion : null;
+    $indicaciones = mb_substr($texto('indicaciones'), 0, 2000);
+    $indicacionesBD = $indicaciones !== '' ? $indicaciones : null;
+    $enviarCorreo = ($in['enviar_correo'] ?? false) === true;
+
     $participantes = participantesValidos($conexion, $sesion, is_array($in['participantes'] ?? null) ? $in['participantes'] : []);
     $actor = destinoDeSesion($sesion);
     if ($id <= 0) {
         // quien crea la reunión no necesita estar en su propia lista de invitados
         $participantes = array_values(array_filter($participantes, static fn(array $p): bool => !($p[0] === $actor[0] && $p[1] === $actor[1])));
+    }
+
+    if ($enviarCorreo && $participantes !== [] && $estado === 'Programada' && !citaPasada($fecha, $hora)) {
+        $ayuda = ' O desmarca "Enviar invitación por correo".';
+        if ($modalidad === 'Online' && $enlaceBD === null) {
+            throw new InvalidArgumentException('Escribe el enlace de la reunión para incluirlo en el correo.' . $ayuda);
+        }
+        if ($modalidad === 'Presencial' && $ubicacionBD === null) {
+            throw new InvalidArgumentException('Escribe la ubicación de la reunión para incluirla en el correo.' . $ayuda);
+        }
     }
 
     $anteriores = [];
@@ -80,9 +99,9 @@ try {
     try {
         if ($id > 0) {
             $st = $conexion->prepare(
-                'UPDATE reuniones SET titulo = ?, fecha = ?, hora = ?, modalidad = ?, enlace = ?, estatus = ? WHERE id_reunion = ?'
+                'UPDATE reuniones SET titulo = ?, fecha = ?, hora = ?, modalidad = ?, enlace = ?, estatus = ?, ubicacion = ?, indicaciones = ? WHERE id_reunion = ?'
             );
-            $st->bind_param('ssssssi', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $id);
+            $st->bind_param('ssssssssi', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $ubicacionBD, $indicacionesBD, $id);
             $st->execute();
             $st = $conexion->prepare('DELETE FROM reunion_participantes WHERE id_reunion = ?');
             $st->bind_param('i', $id);
@@ -91,10 +110,10 @@ try {
             $idEmpleado = $actor[0] === 'empleado' ? $actor[1] : null;
             $idCliente = $actor[0] === 'cliente' ? $actor[1] : null;
             $st = $conexion->prepare(
-                'INSERT INTO reuniones (titulo, fecha, hora, modalidad, enlace, estatus, id_empleado_creador, id_cliente_creador)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO reuniones (titulo, fecha, hora, modalidad, enlace, estatus, id_empleado_creador, id_cliente_creador, ubicacion, indicaciones)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $st->bind_param('ssssssii', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $idEmpleado, $idCliente);
+            $st->bind_param('ssssssiiss', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $idEmpleado, $idCliente, $ubicacionBD, $indicacionesBD);
             $st->execute();
             $id = (int)$conexion->insert_id;
         }
@@ -123,11 +142,33 @@ try {
     if ($estado === 'Cancelada' && $estadoAnterior !== null && $estadoAnterior !== 'Cancelada') {
         notificar($conexion, $participantes, 'reunion', 'Reunión cancelada',
             "La reunión «{$titulo}» del {$cuando} se canceló.", null, $actor);
+    } elseif ($estadoAnterior !== null && $estado === 'Programada') {
+        // Cambió algo que le importa a quien ya estaba invitado
+        $antes = $existente[0];
+        $cambios = array_keys(array_filter([
+            'fecha'     => $antes['date'] !== $fecha,
+            'hora'      => $antes['time'] !== $hora,
+            'modalidad' => $antes['modalidad'] !== $modalidad,
+            'enlace'    => $antes['enlace'] !== $enlace,
+            'ubicación' => $antes['ubicacion'] !== $ubicacion,
+        ]));
+        if ($cambios !== []) {
+            $yaInvitados = array_values(array_filter(
+                $participantes,
+                static fn(array $p): bool => isset($anteriores[($p[0] === 'empleado' ? 'E-' : 'C-') . $p[1]])
+            ));
+            notificar($conexion, $yaInvitados, 'reunion', 'Reunión modificada',
+                "Cambió la reunión «{$titulo}» (" . implode(', ', $cambios) . "). Ahora es el {$cuando}.", null, $actor);
+        }
     }
 
     avisarMovimiento($conexion, 'Calendario', ($estadoAnterior === null ? 'Programó' : 'Modificó') . " la reunión «{$titulo}» del {$cuando} ($estado).", 'view-calendario', 'reunion');
 
-    responder(200, ['ok' => true, 'data' => ['reunion' => consultarReuniones($conexion, $sesion, $id)[0] ?? null]]);
+    $reunion = consultarReuniones($conexion, $sesion, $id)[0] ?? null;
+    $correo = $enviarCorreo && $reunion !== null
+        ? enviarInvitacionesReunion($conexion, $reunion, idEmpleadoDeSesion($sesion))
+        : null;
+    responder(200, ['ok' => true, 'data' => ['reunion' => $reunion, 'correo' => $correo]]);
 
 } catch (InvalidArgumentException $e) {
     responder(422, ['ok' => false, 'error' => $e->getMessage()]);

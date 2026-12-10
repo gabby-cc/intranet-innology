@@ -2,6 +2,7 @@ import {
     $, esc, formatearFecha, claseEstatus, llenarSelect, pintarPaginacion,
     abrirOverlay, cerrarOverlay, isoDe, fechaDeISO, hoyISO,
 } from './util.js';
+import { CamposInvitacion, pintarEnvio } from '../../invitacionCorreo.js';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MAX_POR_DIA = 3;
@@ -43,6 +44,8 @@ export class CalendarioView {
             descripcion: $('reunion-descripcion'),
             estatus: $('reunion-estatus'),
         };
+        // Nombre, correo, ubicación e información para la persona invitada
+        this.inv = new CamposInvitacion('reunion', { pideNombre: true });
     }
 
     /* ---------- Eventos ---------- */
@@ -78,6 +81,7 @@ export class CalendarioView {
     }
     alClicNueva(cb) { $('btn-nueva-reunion')?.addEventListener('click', cb); }
     alCambiarTipo(cb) { this.campos.tipo_cartera?.addEventListener('change', cb); }
+    alCambiarEmpresa(cb) { this.campos.id_empresa?.addEventListener('change', cb); }
     alCambiarModalidad(cb) { this.campos.modalidad?.addEventListener('change', cb); }
     alGuardar(cb) { this.btnGuardar?.addEventListener('click', cb); }
     alCerrarModal(cb) {
@@ -88,7 +92,8 @@ export class CalendarioView {
         ['btn-cerrar-detalle-reunion', 'btn-detalle-cerrar'].forEach((id) => $(id)?.addEventListener('click', cb));
         this.detalle?.addEventListener('click', (e) => { if (e.target === this.detalle) cb(); });
     }
-    alAccionDetalle({ editar, realizada, cancelar }) {
+    alAccionDetalle({ editar, realizada, cancelar, correo }) {
+        $('btn-reunion-correo')?.addEventListener('click', correo);
         $('btn-reunion-editar')?.addEventListener('click', editar);
         $('btn-reunion-realizada')?.addEventListener('click', realizada);
         $('btn-reunion-cancelar')?.addEventListener('click', cancelar);
@@ -97,6 +102,7 @@ export class CalendarioView {
     /* ---------- Filtros y desplegables ---------- */
     llenarOpciones(opciones) {
         llenarSelect(this.campos.id_usuario_responsable, opciones.responsables, 'Selecciona un responsable');
+        this.inv.direccion = opciones.direccion || '';
     }
     llenarEmpresas(lista, seleccionada = '') {
         llenarSelect(this.campos.id_empresa, lista, 'Selecciona una empresa');
@@ -256,17 +262,22 @@ export class CalendarioView {
         c.fecha.disabled = esPasada;                       // reunión pasada: se edita, pero sin cambiar la fecha
         c.fecha.min = esPasada ? '' : hoyISO();            // no se puede elegir una fecha anterior a hoy
         c.fecha.title = esPasada ? 'La fecha de una reunión pasada no se puede cambiar' : '';
+        this.inv.llenar(reunion ? {
+            nombre: reunion.nombre_invitado, correo: reunion.correo_invitado, ubicacion: reunion.ubicacion,
+            indicaciones: reunion.indicaciones, enviar: Boolean(reunion.correo_invitado),
+        } : {});
         this.mostrarLiga();
         abrirOverlay(this.modal);
     }
     mostrarLiga() {
         $('grp-reunion-liga').style.display = this.campos.modalidad.value === 'En línea' ? '' : 'none';
+        this.inv.cambiarModalidad(this.campos.modalidad.value === 'Presencial');
     }
     cerrarModal() { cerrarOverlay(this.modal); }
     leerFormulario() {
         const d = {};
         Object.entries(this.campos).forEach(([k, el]) => { d[k] = (el?.value || '').trim(); });
-        return d;
+        return { ...d, ...this.inv.leer() };
     }
     bloquearGuardar(b) {
         if (!this.btnGuardar) return;
@@ -284,6 +295,10 @@ export class CalendarioView {
         t('rdet-hora', r.hora_fin ? `${r.hora_inicio} – ${r.hora_fin}` : r.hora_inicio);
         t('rdet-responsable', r.responsable);
         t('rdet-modalidad', r.modalidad);
+        t('rdet-ubicacion', r.ubicacion || '-');
+        pintarEnvio($('rdet-correo'), $('btn-reunion-correo'), r.envio, {
+            vigente: ['Programada', 'Reprogramada'].includes(r.estatus) && r.fecha >= hoyISO(), cancelada: r.estatus === 'Cancelada',
+        });
         t('rdet-descripcion', r.descripcion || 'Sin observaciones.');
         t('rdet-registro', `Registrada por ${r.registrado_por}`);
         const badge = $('rdet-estatus');

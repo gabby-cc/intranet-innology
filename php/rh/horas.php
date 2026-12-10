@@ -100,6 +100,7 @@ try {
             "SELECT h.id_registro_horas AS id,
                     h.id_trainee AS trainee_id,
                     CONCAT(t.nombre, ' ', t.apellidos) AS trainee_nombre,
+                    t.activo AS trainee_activo,
                     h.fecha_horas AS fecha,
                     TIME_FORMAT(h.hora_entrada, '%H:%i') AS entrada,
                     TIME_FORMAT(h.hora_salida, '%H:%i') AS salida,
@@ -124,6 +125,7 @@ try {
         $registros = array_map(static function (array $f): array {
             $f['id'] = (int)$f['id'];
             $f['trainee_id'] = (int)$f['trainee_id'];
+            $f['trainee_activo'] = (int)$f['trainee_activo'];   // sql/010: 0 = trainee inactivo
             $f['corregido'] = (bool)$f['corregido'];
             // Minutos de retraso respecto a la hora del turno (0 = puntual, null = el turno no tiene horario)
             $f['retardo_min'] = $f['retardo_min'] === null ? null : (int)$f['retardo_min'];
@@ -137,6 +139,12 @@ try {
             $mapa[(string)$fila['id_checador']] = (int)$fila['id_trainee'];
         }
 
+        // Lo mismo para los Jóvenes Construyendo el Futuro (sql/012)
+        $mapaJcf = [];
+        foreach ($conexion->query('SELECT id_checador, id_pjcf FROM pjcf WHERE id_checador IS NOT NULL') as $fila) {
+            $mapaJcf[(string)$fila['id_checador']] = (int)$fila['id_pjcf'];
+        }
+
         $ultima = $conexion->query(
             "SELECT MAX(DATE(fecha_registro)) AS fecha, MAX(fecha_horas) AS hasta
              FROM registro_horas_trainee WHERE origen = 'Checador'"
@@ -145,6 +153,7 @@ try {
         responder(200, ['ok' => true, 'data' => [
             'registros' => $registros,
             'mapa' => (object)$mapa,
+            'mapa_jcf' => (object)$mapaJcf,
             'ultima_importacion' => ['fecha' => $ultima['fecha'], 'hasta' => $ultima['hasta']],
         ]]);
     }
@@ -227,15 +236,20 @@ try {
         case 'importar':
             $registros = $in['registros'] ?? [];
             $mapa = $in['mapa'] ?? [];
-            if (!is_array($registros) || !is_array($mapa) || count($registros) === 0) {
+            // Jóvenes JCF: del mismo archivo solo se toma la asistencia y la hora de entrada (no se les cuentan horas)
+            $registrosJcf = $in['registros_jcf'] ?? [];
+            $mapaJcf = $in['mapa_jcf'] ?? [];
+            if (!is_array($registros) || !is_array($mapa) || !is_array($registrosJcf) || !is_array($mapaJcf)
+                || count($registros) + count($registrosJcf) === 0) {
                 throw new InvalidArgumentException('No hay registros para importar.');
             }
-            if (count($registros) > MAX_REGISTROS_IMPORTACION) {
+            if (count($registros) + count($registrosJcf) > MAX_REGISTROS_IMPORTACION) {
                 throw new InvalidArgumentException('El archivo trae demasiados registros (máximo ' . MAX_REGISTROS_IMPORTACION . ').');
             }
 
             $validos = array_column($conexion->query('SELECT id_trainee FROM trainees')->fetch_all(MYSQLI_ASSOC), 'id_trainee');
             $validos = array_map('intval', $validos);
+            $validosJcf = array_map('intval', array_column($conexion->query('SELECT id_pjcf FROM pjcf')->fetch_all(MYSQLI_ASSOC), 'id_pjcf'));
             $usuario = (int)$sesion['id'];
 
             $conexion->begin_transaction();
@@ -284,15 +298,53 @@ try {
                         $insertados++;
                     }
                 }
+
+                // 3) Jóvenes JCF: recordar su ID del checador y guardar su asistencia
+                $libera = $conexion->prepare('UPDATE pjcf SET id_checador = NULL WHERE id_checador = ? AND id_pjcf <> ?');
+                $asigna = $conexion->prepare('UPDATE pjcf SET id_checador = ? WHERE id_pjcf = ?');
+                foreach ($mapaJcf as $item) {
+                    $idChecador = trim((string)($item['id_checador'] ?? ''));
+                    $jovenId = (int)($item['joven_id'] ?? 0);
+                    if ($idChecador === '' || strlen($idChecador) > 30 || !in_array($jovenId, $validosJcf, true)) {
+                        continue;
+                    }
+                    $libera->bind_param('si', $idChecador, $jovenId);
+                    $libera->execute();
+                    $asigna->bind_param('si', $idChecador, $jovenId);
+                    $asigna->execute();
+                }
+
+                // Los días que ya tenían asistencia (p. ej. del pase de lista) se respetan
+                $st = $conexion->prepare(
+                    "INSERT INTO asistencia_jcf (id_pjcf, fecha, asistencia, hora_entrada, observaciones, id_usuario_registro)
+                     VALUES (?, ?, 'Asistio', ?, 'Importado del checador', ?)
+                     ON DUPLICATE KEY UPDATE id_asistencia = id_asistencia"
+                );
+                $insertadosJcf = 0;
+                foreach ($registrosJcf as $i => $r) {
+                    $jovenId = (int)($r['joven_id'] ?? 0);
+                    $fecha = trim((string)($r['fecha'] ?? ''));
+                    $entrada = trim((string)($r['entrada'] ?? ''));
+                    if (!in_array($jovenId, $validosJcf, true) || !fechaValida($fecha) || !horaValida($entrada)) {
+                        throw new InvalidArgumentException('La asistencia JCF #' . ($i + 1) . ' del archivo no es válida.');
+                    }
+                    $st->bind_param('issi', $jovenId, $fecha, $entrada, $usuario);
+                    $st->execute();
+                    if ($st->affected_rows === 1) {
+                        $insertadosJcf++;
+                    }
+                }
                 $conexion->commit();
             } catch (Throwable $e) {
                 $conexion->rollback();
                 throw $e;
             }
 
-            $omitidos = count($registros) - $insertados;
-            bitacora($conexion, 'INSERT', 0, "Importación del checador: {$insertados} registros nuevos, {$omitidos} omitidos");
-            responder(200, ['ok' => true, 'data' => ['insertados' => $insertados, 'omitidos' => $omitidos]]);
+            $omitidos = count($registros) - $insertados + count($registrosJcf) - $insertadosJcf;
+            bitacora($conexion, 'INSERT', 0, "Importación del checador: {$insertados} registros de Trainees y {$insertadosJcf} asistencias JCF nuevas, {$omitidos} omitidos");
+            responder(200, ['ok' => true, 'data' => [
+                'insertados' => $insertados, 'insertados_jcf' => $insertadosJcf, 'omitidos' => $omitidos,
+            ]]);
 
         default:
             responder(400, ['ok' => false, 'error' => 'Acción no reconocida.']);

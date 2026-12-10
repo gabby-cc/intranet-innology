@@ -3,6 +3,7 @@ import {
     $, esc, formatearFecha, formatearFechaHora, hoyISO, claseStatus,
     llenarSelect, pintarPaginacion, abrirOverlay, cerrarOverlay, asegurarOpcion,
 } from './util.js';
+import { SelectorMultiple } from './SelectorMultiple.js';
 
 const ICONO_OJO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
 
@@ -28,13 +29,12 @@ export class ClienteView {
         this.campos = {
             empresa: $('cliente-empresa'),
             id_giro: $('cliente-giro'),
-            id_pais: $('cliente-pais'),
             estado_region: $('cliente-estado-region'),
             ubicacion: $('cliente-ubicacion'),
             sitio_web: $('cliente-sitio-web'),
             contacto_nombre: $('cliente-contacto'),
+            contacto_correo: $('cliente-contacto-correo'),
             cargo: $('cliente-cargo'),
-            id_red_social: $('cliente-red-social'),
             id_erp: $('cliente-erp'),
             version_erp: $('cliente-version-erp'),
             fecha: $('cliente-fecha'),
@@ -43,6 +43,10 @@ export class ClienteView {
             comentario: $('cliente-comentario'),
             observaciones: $('cliente-observaciones'),
         };
+
+        // Países y redes sociales: se pueden elegir varios
+        this.paises = new SelectorMultiple($('cliente-paises'), { vacio: 'Selecciona uno o varios países', etiqueta: 'Países' });
+        this.redes = new SelectorMultiple($('cliente-redes'), { vacio: 'Selecciona una o varias redes sociales', etiqueta: 'Redes sociales' });
 
         this.tabs = document.querySelectorAll('.cexp-tab');
         this.tabs.forEach((t) => t.addEventListener('click', () => this.activarPestana(t.dataset.tab)));
@@ -59,8 +63,8 @@ export class ClienteView {
 
         const c = this.campos;
         llenarSelect(c.id_giro, cat.activos('giros', 'clientes'), 'Selecciona un giro');
-        llenarSelect(c.id_pais, cat.activos('paises', 'clientes'), 'Selecciona un país');
-        llenarSelect(c.id_red_social, cat.activos('redes', 'clientes'), 'Selecciona una red social');
+        this.paises.opciones(cat.activos('paises', 'clientes'));
+        this.redes.opciones(cat.activos('redes', 'clientes'));
         llenarSelect(c.id_erp, cat.activos('erp', 'clientes'), 'Sin ERP / No sabe');
         llenarSelect(c.id_status_comercial, cat.activos('status', 'clientes'), 'Sin estado');
         llenarSelect(c.id_intento, cat.activos('intentos', 'clientes'), 'Sin intento');
@@ -134,7 +138,7 @@ export class ClienteView {
                 <td>${esc(c.giro || '-')}</td>
                 <td>${esc(c.contacto_nombre || '-')}</td>
                 <td>${esc(c.cargo || '-')}</td>
-                <td>${esc(c.pais || '-')}</td>
+                <td style="white-space: normal; min-width: 110px;">${esc(c.pais || '-')}</td>
                 <td>${esc(c.erp || '-')}</td>
                 <td>${c.status ? `<span class="${claseStatus(c.status)}">${esc(c.status)}</span>` : '-'}</td>
                 <td>${c.intento ? `<span class="badge-intento">${esc(c.intento)}</span>` : '-'}</td>
@@ -164,6 +168,8 @@ export class ClienteView {
         this.asegurarOpciones(cliente);
         Object.values(c).forEach((el) => { if (el) el.value = ''; });
 
+        this.paises.poner(cliente?.paises || []);
+        this.redes.poner(cliente?.redes || []);
         c.fecha.value = hoyISO();
         $('cliente-numero').value = cliente ? (cliente.numero_registro || '') : 'Se genera automáticamente';
 
@@ -187,6 +193,8 @@ export class ClienteView {
     leerFormulario() {
         const datos = {};
         Object.entries(this.campos).forEach(([k, el]) => { datos[k] = (el?.value || '').trim(); });
+        datos.paises = this.paises.valores();
+        datos.redes = this.redes.valores();
         return datos;
     }
 
@@ -212,6 +220,7 @@ export class ClienteView {
 
         poner('cexp-d-contacto', c.contacto_nombre || '-');
         poner('cexp-d-cargo', c.cargo || '-');
+        poner('cexp-d-correo', c.contacto_correo || '-');
         poner('cexp-d-red', c.red_social || '-');
 
         poner('cexp-d-erp', c.erp || '-');
@@ -311,8 +320,6 @@ export class ClienteView {
     asegurarOpciones(registro) {
         [
             ['id_giro', 'giro'],
-            ['id_pais', 'pais'],
-            ['id_red_social', 'red_social'],
             ['id_erp', 'erp'],
             ['id_status_comercial', 'status'],
             ['id_intento', 'intento'],

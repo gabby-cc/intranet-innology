@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
+require_once __DIR__ . '/../_invitaciones.php';     // correo de contacto (sql/013)
 
 /* ---------- Validación y limpieza de los datos del formulario ---------- */
 function limpiarDatos(array $in): array
@@ -20,8 +21,11 @@ function limpiarDatos(array $in): array
         'profesion'     => $v('profesion'),
         'estatus'       => $v('estatus') ?: 'Pendiente',
         'observaciones' => $v('observaciones'),
+        // Activo / Inactivo (sql/010). Si no llega, se considera activo.
+        'activo'        => $v('activo') === '0' ? 0 : 1,
     ];
 
+    correoOpcional($in, 'correo');   // si lo escribieron, que sea válido (se guarda con guardarCorreoContacto)
     if ($d['nombre'] === '' || $d['apellidos'] === '') {
         throw new InvalidArgumentException('Nombre y apellidos son obligatorios.');
     }
@@ -81,14 +85,15 @@ try {
     /* ---------- LISTAR ---------- */
     if ($metodo === 'GET') {
         $res = $conexion->query(
-            'SELECT id_pjcf AS id, nombre, apellidos, telefono, fecha_nacimiento, direccion,
+            'SELECT id_pjcf AS id, nombre, apellidos, telefono, correo, fecha_nacimiento, direccion,
                     tipo_experiencia AS experiencia, tipo_profesion AS profesion,
-                    estatus, observaciones, DATE(fecha_registro) AS fecha_registro
+                    estatus, activo, observaciones, DATE(fecha_registro) AS fecha_registro
              FROM pjcf
              ORDER BY id_pjcf DESC'
         );
         $filas = array_map(static function (array $f): array {
             $f['id'] = (int)$f['id'];
+            $f['activo'] = (int)$f['activo'];
             return $f;
         }, $res->fetch_all(MYSQLI_ASSOC));
 
@@ -110,16 +115,17 @@ try {
             $d = limpiarDatos($in);
             $st = $conexion->prepare(
                 'INSERT INTO pjcf (nombre, apellidos, telefono, fecha_nacimiento, direccion,
-                                   tipo_experiencia, tipo_profesion, estatus, observaciones)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                                   tipo_experiencia, tipo_profesion, estatus, observaciones, activo)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->bind_param(
-                'sssssssss',
+                'sssssssssi',
                 $d['nombre'], $d['apellidos'], $d['telefono'], $d['fecha_nacimiento'], $d['direccion'],
-                $d['experiencia'], $d['profesion'], $d['estatus'], $d['observaciones']
+                $d['experiencia'], $d['profesion'], $d['estatus'], $d['observaciones'], $d['activo']
             );
             $st->execute();
             $nuevoId = (int)$conexion->insert_id;
+            guardarCorreoContacto($conexion, 'pjcf', 'id_pjcf', 'correo', $nuevoId, $in);
             bitacora($conexion, 'INSERT', $nuevoId, "Se registró al joven {$d['nombre']} {$d['apellidos']} (JCF)");
             responder(201, ['ok' => true, 'data' => ['id' => $nuevoId]]);
 
@@ -132,16 +138,18 @@ try {
             $st = $conexion->prepare(
                 'UPDATE pjcf
                  SET nombre = ?, apellidos = ?, telefono = ?, fecha_nacimiento = ?, direccion = ?,
-                     tipo_experiencia = ?, tipo_profesion = ?, estatus = ?, observaciones = ?
+                     tipo_experiencia = ?, tipo_profesion = ?, estatus = ?, observaciones = ?, activo = ?
                  WHERE id_pjcf = ?'
             );
             $st->bind_param(
-                'sssssssssi',
+                'sssssssssii',
                 $d['nombre'], $d['apellidos'], $d['telefono'], $d['fecha_nacimiento'], $d['direccion'],
-                $d['experiencia'], $d['profesion'], $d['estatus'], $d['observaciones'], $id
+                $d['experiencia'], $d['profesion'], $d['estatus'], $d['observaciones'], $d['activo'], $id
             );
             $st->execute();
-            bitacora($conexion, 'UPDATE', $id, "Se actualizaron los datos de {$d['nombre']} {$d['apellidos']} (JCF)");
+            guardarCorreoContacto($conexion, 'pjcf', 'id_pjcf', 'correo', $id, $in);
+            bitacora($conexion, 'UPDATE', $id, "Se actualizaron los datos de {$d['nombre']} {$d['apellidos']} (JCF)"
+                . ($d['activo'] ? '' : ' (inactivo)'));
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 
         case 'cambiar_estatus':
@@ -157,6 +165,19 @@ try {
             $st->bind_param('si', $estatus, $id);
             $st->execute();
             bitacora($conexion, 'UPDATE', $id, "Cambio de estado a {$estatus} (JCF)");
+            responder(200, ['ok' => true, 'data' => ['id' => $id]]);
+
+        /* ---------- CAMBIAR SOLO ACTIVO / INACTIVO (desde el expediente, sql/010) ---------- */
+        case 'cambiar_activo':
+            $id = (int)($in['id'] ?? 0);
+            $activo = (string)($in['activo'] ?? '') === '0' ? 0 : 1;
+            if (!existe($conexion, $id)) {
+                responder(404, ['ok' => false, 'error' => 'El joven no existe.']);
+            }
+            $st = $conexion->prepare('UPDATE pjcf SET activo = ? WHERE id_pjcf = ?');
+            $st->bind_param('ii', $activo, $id);
+            $st->execute();
+            bitacora($conexion, 'UPDATE', $id, 'Se marcó como ' . ($activo ? 'activo' : 'inactivo') . ' (JCF)');
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 
         default:

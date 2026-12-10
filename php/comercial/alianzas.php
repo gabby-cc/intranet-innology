@@ -3,20 +3,19 @@ declare(strict_types=1);
 require_once __DIR__ . '/../conexion.php';
 require_once __DIR__ . '/_comun.php';
 require_once __DIR__ . '/_storage.php';
+require_once __DIR__ . '/_multiples.php';   // redes sociales y países (varios por registro)
+require_once __DIR__ . '/../_invitaciones.php';   // correo de contacto (sql/013)
 
 const SQL_ALIANZAS = "
     SELECT a.id_cartera_alianza AS id, a.numero_registro, a.fecha, a.empresa,
-           a.id_tipo_alianza, t.nombre AS tipo, a.contacto_nombre, a.cargo,
-           a.id_pais, p.nombre AS pais, a.estado_region, a.sitio_web,
-           a.id_red_social, rs.nombre AS red_social,
+           a.id_tipo_alianza, t.nombre AS tipo, a.contacto_nombre, a.contacto_correo, a.cargo,
+           a.estado_region, a.sitio_web,
            a.id_status_comercial, s.nombre AS status,
            a.id_intento, i.nombre AS intento,
            a.observaciones, DATE(a.fecha_registro) AS fecha_registro,
            CONCAT(u.nombre, ' ', u.apellido_paterno) AS usuario_registro
     FROM cartera_alianzas a
     LEFT JOIN cat_tipos_alianza t      ON t.id_tipo_alianza = a.id_tipo_alianza
-    LEFT JOIN cat_paises p             ON p.id_pais = a.id_pais
-    LEFT JOIN cat_redes_sociales rs    ON rs.id_red_social = a.id_red_social
     LEFT JOIN cat_status_comercial s   ON s.id_status_comercial = a.id_status_comercial
     LEFT JOIN cat_intentos_contacto i  ON i.id_intento = a.id_intento
     LEFT JOIN empleados u              ON u.id_empleado = a.id_usuario_registro";
@@ -25,18 +24,17 @@ function limpiarAlianza(array $in): array
 {
     $d = [
         'fecha'               => texto($in, 'fecha', 10),
-        'id_red_social'       => entero($in, 'id_red_social'),
         'empresa'             => texto($in, 'empresa', 180),
         'id_tipo_alianza'     => entero($in, 'id_tipo_alianza'),
         'contacto_nombre'     => texto($in, 'contacto_nombre', 180),
         'cargo'               => texto($in, 'cargo', 120),
-        'id_pais'             => entero($in, 'id_pais'),
         'estado_region'       => texto($in, 'estado_region', 120),
         'sitio_web'           => urlOpcional(texto($in, 'sitio_web', 500)),
         'id_status_comercial' => entero($in, 'id_status_comercial'),
         'id_intento'          => entero($in, 'id_intento'),
         'observaciones'       => texto($in, 'observaciones', 5000),
     ];
+    correoOpcional($in, 'contacto_correo');   // si lo escribieron, que sea válido (se guarda con guardarCorreoContacto)
     if ($d['empresa'] === null) {
         throw new InvalidArgumentException('El nombre de la empresa es obligatorio.');
     }
@@ -57,7 +55,7 @@ function existeAlianza(mysqli $c, int $id): bool
 
 function normalizar(array $f): array
 {
-    foreach (['id', 'id_tipo_alianza', 'id_pais', 'id_red_social', 'id_status_comercial', 'id_intento'] as $k) {
+    foreach (['id', 'id_tipo_alianza', 'id_status_comercial', 'id_intento'] as $k) {
         $f[$k] = $f[$k] !== null ? (int)$f[$k] : null;
     }
     return $f;
@@ -70,7 +68,7 @@ try {
     /* ---------- LISTAR ---------- */
     if ($metodo === 'GET') {
         $res = $conexion->query(SQL_ALIANZAS . ' ORDER BY a.id_cartera_alianza DESC');
-        responder(200, ['ok' => true, 'data' => array_map('normalizar', $res->fetch_all(MYSQLI_ASSOC))]);
+        responder(200, ['ok' => true, 'data' => agregarMultiples($conexion, 'alianza', array_map('normalizar', $res->fetch_all(MYSQLI_ASSOC)))]);
     }
     if ($metodo !== 'POST') {
         responder(405, ['ok' => false, 'error' => 'Método no permitido.']);
@@ -85,21 +83,24 @@ try {
             $d = limpiarAlianza($in);
             $comentario = texto($in, 'comentario', 5000);
             $uid = $usuario['id_empleado'];
+            $multiples = leerMultiples($conexion, $in);
 
             $conexion->begin_transaction();
             $st = $conexion->prepare(
-                'INSERT INTO cartera_alianzas (fecha, id_red_social, empresa, id_tipo_alianza, contacto_nombre, cargo,
-                        id_pais, estado_region, sitio_web, id_status_comercial, id_intento, observaciones, id_usuario_registro)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO cartera_alianzas (fecha, empresa, id_tipo_alianza, contacto_nombre, cargo,
+                        estado_region, sitio_web, id_status_comercial, id_intento, observaciones, id_usuario_registro)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->bind_param(
-                'sisississiisi',
-                $d['fecha'], $d['id_red_social'], $d['empresa'], $d['id_tipo_alianza'], $d['contacto_nombre'], $d['cargo'],
-                $d['id_pais'], $d['estado_region'], $d['sitio_web'], $d['id_status_comercial'], $d['id_intento'],
+                'ssissssiisi',
+                $d['fecha'], $d['empresa'], $d['id_tipo_alianza'], $d['contacto_nombre'], $d['cargo'],
+                $d['estado_region'], $d['sitio_web'], $d['id_status_comercial'], $d['id_intento'],
                 $d['observaciones'], $uid
             );
             $st->execute();
             $nuevoId = (int)$conexion->insert_id;
+            guardarCorreoContacto($conexion, 'cartera_alianzas', 'id_cartera_alianza', 'contacto_correo', $nuevoId, $in);
+            guardarMultiples($conexion, 'alianza', $nuevoId, $multiples);
 
             // Número consecutivo visible: AL-0001, AL-0002...
             $numero = 'AL-' . str_pad((string)$nuevoId, 4, '0', STR_PAD_LEFT);
@@ -127,19 +128,25 @@ try {
                 responder(404, ['ok' => false, 'error' => 'La alianza no existe.']);
             }
             $d = limpiarAlianza($in);
+            $multiples = leerMultiples($conexion, $in);
+
+            $conexion->begin_transaction();
             $st = $conexion->prepare(
                 'UPDATE cartera_alianzas
-                 SET fecha = ?, id_red_social = ?, empresa = ?, id_tipo_alianza = ?, contacto_nombre = ?, cargo = ?,
-                     id_pais = ?, estado_region = ?, sitio_web = ?, id_status_comercial = ?, id_intento = ?, observaciones = ?
+                 SET fecha = ?, empresa = ?, id_tipo_alianza = ?, contacto_nombre = ?, cargo = ?,
+                     estado_region = ?, sitio_web = ?, id_status_comercial = ?, id_intento = ?, observaciones = ?
                  WHERE id_cartera_alianza = ?'
             );
             $st->bind_param(
-                'sisississiisi',
-                $d['fecha'], $d['id_red_social'], $d['empresa'], $d['id_tipo_alianza'], $d['contacto_nombre'], $d['cargo'],
-                $d['id_pais'], $d['estado_region'], $d['sitio_web'], $d['id_status_comercial'], $d['id_intento'],
+                'ssissssiisi',
+                $d['fecha'], $d['empresa'], $d['id_tipo_alianza'], $d['contacto_nombre'], $d['cargo'],
+                $d['estado_region'], $d['sitio_web'], $d['id_status_comercial'], $d['id_intento'],
                 $d['observaciones'], $id
             );
             $st->execute();
+            guardarCorreoContacto($conexion, 'cartera_alianzas', 'id_cartera_alianza', 'contacto_correo', $id, $in);
+            guardarMultiples($conexion, 'alianza', $id, $multiples);
+            $conexion->commit();
             bitacora($conexion, 'cartera_alianzas', 'UPDATE', $id, "Se actualizaron los datos de {$d['empresa']}", $usuario['id_empleado']);
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 

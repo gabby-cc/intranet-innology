@@ -10,6 +10,7 @@ import { HoursController } from './controllers/HoursController.js';
 import { ReportController } from './controllers/ReportController.js';
 import { NoticiasInicio } from './noticias/NoticiasInicio.js';
 import { pedir, esc } from './servidor.js';
+import { CamposInvitacion, avisarCorreo } from './invitacionCorreo.js';
 
 /*
  * Todo lo que se muestra viene de la base de datos (carpeta php/):
@@ -224,7 +225,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     }
     if (document.getElementById('view-documentos')) new DocumentController(documentModel);
     else documentModel.cargar().catch(error => console.warn('No se pudieron cargar los documentos:', error));
-    new GlobalSearchController(ticketModel, documentModel, null, userRoleNormalized, currentUser.nombre);
+    // Buscador de la barra superior: busca en todos los módulos del usuario (php/busqueda/buscar.php)
+    window.abrirNoticia = (id) => noticiasInicio?.abrir(id);
+    new GlobalSearchController();
 
     window.ticketDetailController = new TicketDetailController(ticketModel, userRoleNormalized, currentUser.nombre);
 
@@ -243,6 +246,21 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             .then(module => new module.UserController())
             .catch(error => console.warn("⚠️ Módulo de usuarios no cargado:", error));
     }
+
+    // Botón "Limpiar" de las barras de filtros (Tickets, Usuarios, Noticias, Documentos, Calendario):
+    // vacía los campos de texto, regresa cada lista a su primera opción ("Todos...") y avisa a la pantalla para que se redibuje.
+    document.addEventListener('click', (e) => {
+        const boton = e.target.closest('.btn-limpiar-tabla');
+        if (!boton) return;
+        const barra = boton.closest('.table-filters');
+        if (!barra) return;
+        barra.querySelectorAll('input, select').forEach(campo => {
+            if (campo.tagName === 'SELECT') campo.selectedIndex = 0;
+            else campo.value = '';
+            campo.dispatchEvent(new Event('input', { bubbles: true }));
+            campo.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
 
     // ✅ Lógica de los Accesos Rápidos del Inicio
     const btnQuickTicket = document.getElementById('btn-quick-ticket');
@@ -826,10 +844,14 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     // Administración ve todas; los demás, las que crearon y a las que los invitaron.
     let events = [];
 
+    // Ubicación, información adicional y "Enviar invitación por correo" del formulario de reuniones
+    const invReunion = document.getElementById('meeting-inv-enviar') ? new CamposInvitacion('meeting') : null;
+
     async function recargarReuniones() {
         try {
             const data = await pedir('php/reuniones/listar.php');
             events = data.reuniones || [];
+            if (invReunion) invReunion.direccion = data.direccion || '';
         } catch (error) {
             console.error('No se pudieron cargar las reuniones:', error);
         }
@@ -861,6 +883,27 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     function obtenerEventosVisibles() {
         return events;
     }
+
+    // Filtros de la pantalla Calendario (no afectan a "Próximos eventos" del Inicio)
+    const sinAcentos = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+    function eventosDelCalendario() {
+        const texto = sinAcentos(document.getElementById('filter-cal-texto')?.value);
+        const estado = document.getElementById('filter-cal-estado')?.value || '';
+        const modalidad = document.getElementById('filter-cal-modalidad')?.value || '';
+        return obtenerEventosVisibles().filter(ev => {
+            if (estado && (ev.estado || 'Programada') !== estado) return false;
+            if (modalidad && (ev.modalidad || 'Online') !== modalidad) return false;
+            if (texto) {
+                const enTexto = [ev.title, ev.creador, ...(ev.participantes || []).map(p => p.nombre)].map(sinAcentos).join(' ');
+                if (!enTexto.includes(texto)) return false;
+            }
+            return true;
+        });
+    }
+    ['filter-cal-texto', 'filter-cal-estado', 'filter-cal-modalidad'].forEach(id => {
+        const campo = document.getElementById(id);
+        if (campo) campo.addEventListener(campo.tagName === 'SELECT' ? 'change' : 'input', () => renderCalendario());
+    });
 
     function getMonthName(m) {
         const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -900,7 +943,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         const contenedor = document.getElementById('calendar-days');
         if (!contenedor) return;
 
-        const eventosVisibles = obtenerEventosVisibles();
+        const eventosVisibles = eventosDelCalendario();
         const hoyStr = fechaLocalISO(new Date());
 
         let html = '';
@@ -934,7 +977,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         const month = fechaActual.getMonth();
         const prefijoMes = fechaISO(year, month, 1).slice(0, 7);   // "AAAA-MM"
 
-        const eventosDelMes = obtenerEventosVisibles()
+        const eventosDelMes = eventosDelCalendario()
             .filter(e => e.date && e.date.startsWith(prefijoMes))
             .sort((a, b) => a.date !== b.date ? a.date.localeCompare(b.date) : (a.time || '').localeCompare(b.time || ''));
 
@@ -958,19 +1001,27 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 : '-';
 
             const invitados = (ev.participantes || []).map(p => p.nombre).join(', ');
+            // Correos de invitación: cuántos salieron y cuántos fallaron (solo lo ve quien organiza)
+            const envios = ev.envios && ev.puedeEditar
+                ? `<br><span style="font-size:0.75rem;color:${ev.envios.errores ? '#B91C1C' : '#047857'};">${ev.envios.errores
+                    ? `Correo: ${ev.envios.errores} sin enviar` : `Correo enviado a ${ev.envios.enviados}`}</span>` : '';
+            const puedeEnviar = estado === 'Programada' && ev.date >= fechaLocalISO(new Date()) && (ev.participantes || []).length > 0;
             const accionesHTML = ev.puedeEditar
                 ? `
                     <div style="display:flex; gap:5px;">
                         <button class="btn-action" title="Editar" onclick="window.editarReunion(${Number(ev.id)})">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
                         </button>
+                        ${puedeEnviar ? `<button class="btn-action" title="Enviar o reenviar la invitación por correo" onclick="window.enviarCorreoReunion(${Number(ev.id)}, this)">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                        </button>` : ''}
                     </div>
                   `
                 : `<span style="color:#9CA3AF; font-size:0.8rem;">-</span>`;
 
             return `
                 <tr class="ticket-row">
-                    <td><strong>${esc(ev.title)}</strong><br><span style="font-size:0.75rem;color:#6B7280;" title="${esc(invitados)}">Organiza: ${esc(ev.creador || '-')}</span></td>
+                    <td><strong>${esc(ev.title)}</strong><br><span style="font-size:0.75rem;color:#6B7280;" title="${esc(invitados)}">Organiza: ${esc(ev.creador || '-')}</span>${envios}</td>
                     <td><span class="event-pill jcf" style="display:inline-block; border:none; background:transparent; padding:0; font-size: 0.75rem; font-weight: 600;">Reunión</span></td>
                     <td>${fechaFormateada}</td>
                     <td>${formatoHora(ev.time)}</td>
@@ -995,6 +1046,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
 
         datosRH.entrevistas.forEach(ev => {
             if (ev.estatus === 'Cancelada' || ev.estatus === 'Realizada') return;
+            if (Number(ev.candidato_activo ?? 1) === 0) return;   // candidato inactivo (sql/010)
             if (ev.fecha && ev.fecha >= hoyStr) {
                 proximos.push({
                     titulo: `Entrevista: ${ev.candidato_nombre || 'Candidato'}`,
@@ -1037,9 +1089,11 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         hoy.setHours(0, 0, 0, 0);
 
         // Fechas de nacimiento: trainees y practicantes JCF (módulo RH). Los usuarios del directorio no la tienen.
+        // Los inactivos (sql/010) ya no aparecen.
+        const activo = (p) => Number(p.activo ?? 1) === 1;
         const candidatos = [
-            ...datosRH.trainees.map(t => ({ nombre: `${t.nombre} ${t.apellidos || ''}`.trim(), fecha: t.fecha_nacimiento })),
-            ...datosRH.jcf.map(j => ({ nombre: `${j.nombre} ${j.apellidos || ''}`.trim(), fecha: j.fecha_nacimiento }))
+            ...datosRH.trainees.filter(activo).map(t => ({ nombre: `${t.nombre} ${t.apellidos || ''}`.trim(), fecha: t.fecha_nacimiento })),
+            ...datosRH.jcf.filter(activo).map(j => ({ nombre: `${j.nombre} ${j.apellidos || ''}`.trim(), fecha: j.fecha_nacimiento }))
         ];
 
         // Una persona puede estar como Trainee y como JCF: se muestra una sola vez
@@ -1127,11 +1181,30 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         document.getElementById('meeting-enlace').value = ev.enlace || '';
         document.getElementById('meeting-date').removeAttribute('min');
 
+        invReunion?.llenar({ ubicacion: ev.ubicacion, indicaciones: ev.indicaciones });
         document.getElementById('meeting-modalidad').dispatchEvent(new Event('change'));
 
         poblarParticipantes((ev.participantes || []).map(p => p.id));
 
         meetingModal.classList.add('active');
+    };
+
+    // Botón del sobre: envía (o reenvía) la invitación a los participantes
+    window.enviarCorreoReunion = async function(id, boton) {
+        const ev = events.find(e => Number(e.id) === Number(id));
+        if (!ev) return;
+        const nombres = (ev.participantes || []).map(p => p.nombre).join(', ');
+        if (!confirm(`¿Enviar la invitación de "${ev.title}" por correo a ${nombres}?`)) return;
+        boton.disabled = true;
+        try {
+            const { correo } = await pedir('php/reuniones/enviar_correo.php', { method: 'POST', body: { id: ev.id } });
+            avisarCorreo(correo, { guardado: false });
+        } catch (error) {
+            alert('No se pudo enviar el correo: ' + error.message);
+        } finally {
+            boton.disabled = false;
+        }
+        await recargarReuniones();
     };
 
     const selectModalidad = document.getElementById('meeting-modalidad');
@@ -1141,6 +1214,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             if (groupEnlace) {
                 groupEnlace.style.display = e.target.value === 'Online' ? 'block' : 'none';
             }
+            invReunion?.cambiarModalidad(e.target.value === 'Presencial');
         });
     }
 
@@ -1178,6 +1252,8 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             anchor.addEventListener('click', (e) => {
                 e.stopPropagation();
                 items.classList.toggle('visible');
+                // La lista se abre dentro del modal: se desplaza para que quede completa a la vista
+                if (items.classList.contains('visible')) items.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             });
 
             items.addEventListener('click', (e) => e.stopPropagation());
@@ -1195,6 +1271,8 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             document.getElementById('meeting-modalidad').value = 'Online';
             document.getElementById('meeting-enlace').value = '';
             document.getElementById('meeting-enlace').parentElement.style.display = 'block';
+            invReunion?.llenar();
+            invReunion?.cambiarModalidad(false);
 
             const tomorrow = new Date();
             tomorrow.setDate(tomorrow.getDate() + 1);
@@ -1232,27 +1310,45 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 return;
             }
 
+            const estado = document.getElementById('meeting-estado').value;
+            const enlace = modalidad === 'Online' ? document.getElementById('meeting-enlace').value.trim() : '';
+            const invitacion = invReunion ? invReunion.leer() : {};
+            const errorInvitacion = invReunion?.validar(invitacion, {
+                presencial: modalidad === 'Presencial',
+                enlace,
+                vigente: estado === 'Programada' && participantes.length > 0 && fecha >= fechaLocalISO(new Date()),
+            });
+            if (errorInvitacion) { alert(errorInvitacion); return; }
+
+            let correo = null;
             btnSubmitMeeting.disabled = true;
+            if (invitacion.enviar_correo && participantes.length > 0) btnSubmitMeeting.textContent = 'Guardando y enviando…';
             try {
-                await pedir('php/reuniones/guardar.php', {
+                ({ correo } = await pedir('php/reuniones/guardar.php', {
                     method: 'POST',
                     body: {
                         id: idEditando,
                         titulo,
                         fecha,
                         hora,
-                        estado: document.getElementById('meeting-estado').value,
+                        estado,
                         modalidad,
-                        enlace: modalidad === 'Online' ? document.getElementById('meeting-enlace').value.trim() : '',
+                        enlace,
+                        ubicacion: invitacion.ubicacion,
+                        indicaciones: invitacion.indicaciones,
+                        enviar_correo: invitacion.enviar_correo,
                         participantes
                     }
-                });
+                }));
             } catch (error) {
                 alert('No se pudo guardar la reunión: ' + error.message);
                 return;
             } finally {
                 btnSubmitMeeting.disabled = false;
+                btnSubmitMeeting.textContent = 'Guardar';
             }
+            // Sin participantes no hay a quién escribirle: no hace falta avisar nada
+            if (participantes.length > 0 || correo?.estado !== 'omitido') avisarCorreo(correo);
 
             const [anio, mes] = fecha.split('-').map(Number);
             irAMes(anio, mes - 1);   // ✅ siempre día 1 del mes de la reunión
@@ -1288,17 +1384,46 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             import('./rh/controllers/EntrevistaController.js'),
             import('./rh/controllers/HorasController.js'),
             import('./rh/controllers/DocumentoController.js'),
-        ]).then(([{ TraineeController }, { JcfController }, { EntrevistaController }, { HorasController }, { DocumentoController }]) => {
+            import('./rh/controllers/AsistenciaJcfController.js'),
+            import('./rh/rangoRapido.js'),
+        ]).then(([{ TraineeController }, { JcfController }, { EntrevistaController }, { HorasController }, { DocumentoController }, { AsistenciaJcfController }, { conectarPantallaHoras }]) => {
+            conectarPantallaHoras();   // pestañas y botones de fechas de "Registro de Horas"
             const trainees = [];
             const jcfData = [];
 
+            // En los formularios solo se ofrecen los activos (sql/010). Con "incluirId" se agrega también esa persona
+            // aunque esté inactiva (p. ej. al editar un registro suyo o programar desde su expediente).
+            const soloActivos = (lista, incluirId = null) => lista
+                .filter(c => Number(c.activo ?? 1) === 1 || (incluirId && Number(c.id) === Number(incluirId)))
+                .map(c => ({ id: Number(c.id), nombre: `${c.nombre} ${c.apellidos}`, correo: c.correo || '' }));
+
             const rhEntrevistas = new EntrevistaController({
-                obtenerCandidatos: (tipo) => (tipo === 'Trainee' ? trainees : jcfData)
-                    .map(c => ({ id: Number(c.id), nombre: `${c.nombre} ${c.apellidos}` })),
+                obtenerCandidatos: (tipo, incluirId = null) => soloActivos(tipo === 'Trainee' ? trainees : jcfData, incluirId),
             });
 
             const rhHoras = new HorasController({
-                obtenerTrainees: () => trainees.map(t => ({ id: Number(t.id), nombre: `${t.nombre} ${t.apellidos}` })),
+                obtenerTrainees: (incluirId = null) => soloActivos(trainees, incluirId),
+                // El Excel del checador también trae a los JCF: su asistencia va a rhAsistencia
+                obtenerJovenes: () => soloActivos(jcfData),
+                existeAsistencia: (jovenId, fecha) => !!rhAsistencia.model.delDia(jovenId, fecha),
+                alImportarJcf: (ultimaFecha) => rhAsistencia.mostrarSemanaDe(ultimaFecha),
+            });
+
+            // JCF: asistencia y retardos, sin conteo de horas
+            const rhAsistencia = new AsistenciaJcfController({
+                obtenerJovenes: (incluirId = null) => soloActivos(jcfData, incluirId),
+            });
+
+            // Al marcar a alguien Activo / Inactivo, Entrevistas y Horas (que traen ese dato del servidor) se recargan,
+            // igual que las entrevistas de "Próximos eventos" del Inicio
+            window.addEventListener('rhActivoCambiado', async () => {
+                rhEntrevistas.cargar();
+                rhHoras.cargar();
+                rhAsistencia.cargar();
+                try {
+                    datosRH.entrevistas = await pedir('php/rh/entrevistas.php') || [];
+                    renderProximosEventos();
+                } catch (e) { console.warn('No se pudieron recargar las entrevistas del Inicio:', e); }
             });
 
             // El botón "Subir plantilla" y los botones del modal los maneja DocumentoController/DocumentoView
@@ -1322,10 +1447,12 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 alAbrirExpediente: (id) => {
                     rhEntrevistas.mostrarEnExpediente('JCF', id);
                     rhDocumentos.mostrarEnExpediente('JCF', id);
+                    rhAsistencia.mostrarEnExpediente(id);
                 },
                 alCambiar: (lista) => {
                     jcfData.splice(0, jcfData.length, ...lista);
                     datosRH.jcf = [...lista];
+                    rhAsistencia.pintarSemana();   // el resumen semanal lista a los jóvenes activos
                 },
             });
         }).catch(error => console.error('⚠️ No se pudo cargar el módulo de Recursos Humanos:', error));

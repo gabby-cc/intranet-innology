@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 try {
     require_once __DIR__ . '/../conexion.php';
     $sesion = requerirSesion();
-    responder(200, ['ok' => true, 'data' => ['reuniones' => consultarReuniones($conexion, $sesion)]]);
+    responder(200, ['ok' => true, 'data' => ['reuniones' => consultarReuniones($conexion, $sesion), 'direccion' => direccionEmpresa($conexion) ?? '']]);
 } catch (Throwable $e) {
     errorInterno($e, 'reuniones/listar.php');
 }

@@ -23,6 +23,16 @@ function claseBadge(estatus) {
     return 'badge-status espera';
 }
 
+// Etiqueta "Inactivo" junto al nombre (sql/010: activo = 0)
+export const BADGE_INACTIVO = ' <span class="badge-inactivo">Inactivo</span>';
+
+/** Pone o quita la etiqueta "Inactivo" junto al nombre del expediente. */
+export function marcarInactivo(el, inactivo) {
+    if (!el) return;
+    el.querySelector('.badge-inactivo')?.remove();
+    if (inactivo) el.insertAdjacentHTML('beforeend', BADGE_INACTIVO);
+}
+
 const ICONO_OJO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
 
 export class TraineeView {
@@ -40,12 +50,14 @@ export class TraineeView {
             carrera: $('filter-trainee-carrera'),
             estatus: $('filter-trainee-estado'),
             turno: $('filter-trainee-turno'),
+            activo: $('filter-trainee-activo'),   // por defecto "Solo activos"
         };
 
         this.campos = {
             nombre: $('trainee-nombre'),
             apellidos: $('trainee-apellidos'),
             telefono: $('trainee-telefono'),
+            correo: $('trainee-correo'),
             fecha_nacimiento: $('trainee-fecha-nacimiento'),
             direccion: $('trainee-direccion'),
             universidad: $('trainee-universidad'),
@@ -53,6 +65,7 @@ export class TraineeView {
             turno: $('trainee-turno'),
             estatus: $('trainee-estado'),
             observaciones: $('trainee-observaciones'),
+            activo: $('trainee-activo'),
             fecha_registro: $('trainee-fecha-registro'),
         };
 
@@ -82,8 +95,9 @@ export class TraineeView {
     }
     alVolver(cb) { $('btn-volver-trainees')?.addEventListener('click', cb); }
     alEditarExpediente(cb) { $('btn-editar-desde-expediente')?.addEventListener('click', cb); }
-    alCambiarEstatusExpediente(cb) {
-        $('exp-select-estado')?.addEventListener('change', (e) => cb(e.target.value));
+    // Selector "Activo / Inactivo" del expediente (el Estado se cambia con "Editar datos")
+    alCambiarActivoExpediente(cb) {
+        $('exp-select-activo')?.addEventListener('change', (e) => cb(e.target.value));
     }
 
     /* ---------- Filtros ---------- */
@@ -95,6 +109,7 @@ export class TraineeView {
             carrera: f.carrera?.value || '',
             estatus: f.estatus?.value || 'todos',
             turno: f.turno?.value || 'todos',
+            activo: f.activo?.value || 'activos',
         };
     }
 
@@ -113,9 +128,9 @@ export class TraineeView {
             return;
         }
         this.tbody.innerHTML = registros.map((t) => `
-            <tr class="ticket-row">
+            <tr class="ticket-row${t.activo === 0 ? ' fila-inactiva' : ''}">
                 <td class="ticket-id">${idVisible(t.id)}</td>
-                <td><strong>${esc(t.nombre)} ${esc(t.apellidos)}</strong></td>
+                <td><strong>${esc(t.nombre)} ${esc(t.apellidos)}</strong>${t.activo === 0 ? BADGE_INACTIVO : ''}</td>
                 <td>${esc(t.universidad)}</td>
                 <td>${esc(t.carrera)}</td>
                 <td>${esc(t.turno)}</td>
@@ -165,6 +180,7 @@ export class TraineeView {
 
         Object.values(c).forEach((el) => { if (el) el.value = ''; });
         c.estatus.value = 'Pendiente';
+        if (c.activo) c.activo.value = '1';
         c.fecha_registro.value = new Date().toLocaleDateString('en-CA');
         c.fecha_registro.readOnly = true;
 
@@ -205,8 +221,10 @@ export class TraineeView {
 
         poner('exp-id', idVisible(t.id));
         poner('exp-nombre', nombreCompleto);
+        marcarInactivo($('exp-nombre'), t.activo === 0);
         poner('exp-nombre-completo', nombreCompleto);
         poner('exp-telefono', t.telefono || '-');
+        poner('exp-correo', t.correo || '-');
         poner('exp-fecha-nacimiento', formatearFecha(t.fecha_nacimiento));
         poner('exp-direccion', t.direccion || '-');
         poner('exp-universidad', t.universidad || '-');
@@ -219,8 +237,11 @@ export class TraineeView {
         badge.textContent = t.estatus;
         badge.className = claseBadge(t.estatus);
 
-        const select = $('exp-select-estado');
-        if (select) select.value = t.estatus;
+        const select = $('exp-select-activo');
+        if (select) {
+            select.value = t.activo === 0 ? '0' : '1';
+            select.classList.toggle('select-inactivo', t.activo === 0);   // en rojo si está inactivo
+        }
     }
 
     activarPestana(nombre) {
