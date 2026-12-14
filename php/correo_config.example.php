@@ -8,6 +8,12 @@
  *
  * Lo que se ponga aquí manda sobre lo que haya en la tabla `configuracion`.
  */
+// RH y Comercial envían desde la misma cuenta
+$rhComercial = [
+    'smtp_usuario'  => '',   // correo de RH y Comercial
+    'smtp_password' => '',   // su contraseña de aplicación
+];
+
 return [
     'smtp_host'         => 'smtp.gmail.com',
     'smtp_puerto'       => '587',          // 587 (STARTTLS) o 465 (SSL). La conexión siempre va cifrada.
@@ -15,4 +21,10 @@ return [
     'smtp_password'     => '',             // contraseña de aplicación
     'empresa'           => 'Innology Services',
     'direccion_empresa' => '',             // dirección de las oficinas: se propone en las citas presenciales
+
+    // La cuenta de arriba es la general: la usa Soporte.
+    'cuentas_por_modulo' => [
+        'rh'        => $rhComercial,
+        'comercial' => $rhComercial,
+    ],
 ];

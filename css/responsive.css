@@ -1,0 +1,93 @@
+/* =========================================================================
+   PANTALLAS CHICAS (tablets y celulares)
+   Se carga al final de todo para ajustar el diseño de escritorio sin tocarlo.
+   Los !important solo están donde hay que ganarle a un style="" del HTML.
+   ========================================================================= */
+
+/* ---------- Tablets (y celulares): el menú lateral se esconde ---------- */
+@media (max-width: 1024px) {
+    body { height: 100dvh; }
+
+    /* Menú lateral: sale de la izquierda con el botón ☰ */
+    .sidebar { position: fixed; top: 0; left: 0; bottom: 0; height: 100dvh; transform: translateX(-100%); }
+    .sidebar.open { transform: translateX(0); box-shadow: 5px 0 25px rgba(0, 0, 0, 0.2); }
+    .overlay.active { display: block; }
+    .mobile-menu-btn { display: flex; align-items: center; flex-shrink: 0; }
+    .main-content { min-width: 0; }
+
+    .dashboard-grid, .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+    .cat-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Celulares ---------- */
+@media (max-width: 768px) {
+    /* Barra superior */
+    .topbar { padding: 10px 12px; gap: 10px; }
+    .mobile-menu-btn { margin-right: 0; }
+    .search-bar { width: auto; flex: 1; min-width: 0; }
+    .search-shortcut { display: none; }
+    .search-results-dropdown { position: fixed; top: 62px; left: 10px; right: 10px; width: auto; max-height: 70dvh; }
+    .user-profile { gap: 12px; flex-shrink: 0; }
+    .user-text { display: none; }
+    .notifications-dropdown { position: fixed; top: 62px; left: 10px; right: 10px; width: auto; max-height: 75dvh; overflow-y: auto; }
+
+    /* Contenido de cada pantalla */
+    .view-section { padding: 20px 14px; }
+    .page-title { font-size: 1.7rem; }
+    .view-section div[style*="justify-content: space-between"] { flex-wrap: wrap; gap: 12px; }
+    .view-section [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+    .view-section .tickets-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+    .summary-card { padding: 14px 16px; }
+    .summary-card h2 { font-size: 1.7rem; }
+
+    /* Filtros de las tablas: uno debajo de otro cuando no caben */
+    .table-filters { flex-wrap: wrap; gap: 10px; padding: 14px; }
+    .table-filters > * { min-width: 0; }
+    .filter-input { flex: 1 1 100%; }
+    .filter-select { width: auto; flex: 1 1 140px; }
+
+    /* Tablas: se desplazan de lado dentro de su tarjeta, sin mover la página */
+    .tickets-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .tickets-table th { white-space: nowrap; }
+    .tickets-table th, .tickets-table td { padding: 12px 14px; }
+    .tickets-table td { min-width: 110px; }
+    .jcf-semana-tabla td, .jcf-pase-tabla td { min-width: 0; }
+
+    /* Formularios en ventanas: un campo por renglón */
+    .modal-overlay { padding: 10px; }
+    .modal-overlay .modal-content { max-height: calc(100dvh - 20px) !important; }
+    .modal-header, .modal-footer { padding: 14px 16px; }
+    .modal-body { padding: 16px; }
+    .modal-footer { flex-wrap: wrap; }
+    .form-row { flex-direction: column; gap: 0; }
+
+    /* Panel lateral del ticket: ocupa toda la pantalla */
+    .ticket-drawer { width: 100%; right: -105%; }
+    .drawer-header, .drawer-body { padding: 18px; }
+    .drawer-info-grid { grid-template-columns: minmax(0, 1fr); }
+
+    /* Calendarios */
+    .calendar-main-card { padding: 12px; }
+    .calendar-header-controls { flex-wrap: wrap; gap: 10px; }
+    .calendar-title { font-size: 1.3rem; }
+    .cal-barra { padding: 12px; }
+    .cal-titulo { font-size: 1.2rem; }
+    .cal-contenedor { padding: 10px; }
+    .cal-dow { padding: 6px 2px; font-size: 0.65rem; }
+    .cal-dia { min-height: 64px; padding: 3px; }
+    .cal-evt { padding: 2px 3px; font-size: 0.62rem; }
+
+    /* Aviso de "correo enviado" */
+    .aviso-correo { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+
+    /* Inicio de sesión: solo el logo arriba y el formulario */
+    body.login-body { flex-direction: column; height: auto; min-height: 100dvh; overflow-y: auto; }
+    .login-left, .login-right { width: 100%; }
+    .login-left { padding: 20px 24px; border-right: none; border-bottom: 1px solid var(--border-color); }
+    .login-left .logo-container { position: static; }
+    .login-left .logo-container img { max-width: 150px !important; }
+    .login-left h1, .login-left > p, .login-left .features-list { display: none; }
+    .login-right { flex: 1; align-items: flex-start; padding: 28px 16px; }
+    .login-form-container h2 { font-size: 1.8rem; }
+    .form-card { padding: 1.5rem 1.2rem; }
+}

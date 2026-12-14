@@ -175,7 +175,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 switchView(target);
             }
 
-            if (window.innerWidth <= 768) window.closeMobileMenu();
+            if (window.innerWidth <= 1024) window.closeMobileMenu();   // mismo corte que css/responsive.css
         });
     });
 
@@ -847,6 +847,13 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     // Ubicación, información adicional y "Enviar invitación por correo" del formulario de reuniones
     const invReunion = document.getElementById('meeting-inv-enviar') ? new CamposInvitacion('meeting') : null;
 
+    // A quién le llega el correo: participantes (usuarios) + correos de otras personas
+    const invitadosDe = (ev) => [...(ev.participantes || []).map(p => p.nombre), ...(ev.correosExternos || [])];
+
+    // Invitar a personas sin usuario en la intranet (un cliente solo puede invitar a personal de Innology)
+    const campoExternos = document.getElementById('meeting-externos');
+    if (campoExternos && currentUser.tipo === 'cliente') document.getElementById('meeting-grupo-externos').style.display = 'none';
+
     async function recargarReuniones() {
         try {
             const data = await pedir('php/reuniones/listar.php');
@@ -1005,7 +1012,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             const envios = ev.envios && ev.puedeEditar
                 ? `<br><span style="font-size:0.75rem;color:${ev.envios.errores ? '#B91C1C' : '#047857'};">${ev.envios.errores
                     ? `Correo: ${ev.envios.errores} sin enviar` : `Correo enviado a ${ev.envios.enviados}`}</span>` : '';
-            const puedeEnviar = estado === 'Programada' && ev.date >= fechaLocalISO(new Date()) && (ev.participantes || []).length > 0;
+            const puedeEnviar = estado === 'Programada' && ev.date >= fechaLocalISO(new Date()) && invitadosDe(ev).length > 0;
             const accionesHTML = ev.puedeEditar
                 ? `
                     <div style="display:flex; gap:5px;">
@@ -1181,6 +1188,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         document.getElementById('meeting-enlace').value = ev.enlace || '';
         document.getElementById('meeting-date').removeAttribute('min');
 
+        if (campoExternos) campoExternos.value = (ev.correosExternos || []).join(', ');
         invReunion?.llenar({ ubicacion: ev.ubicacion, indicaciones: ev.indicaciones });
         document.getElementById('meeting-modalidad').dispatchEvent(new Event('change'));
 
@@ -1193,7 +1201,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     window.enviarCorreoReunion = async function(id, boton) {
         const ev = events.find(e => Number(e.id) === Number(id));
         if (!ev) return;
-        const nombres = (ev.participantes || []).map(p => p.nombre).join(', ');
+        const nombres = invitadosDe(ev).join(', ');
         if (!confirm(`¿Enviar la invitación de "${ev.title}" por correo a ${nombres}?`)) return;
         boton.disabled = true;
         try {
@@ -1271,6 +1279,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             document.getElementById('meeting-modalidad').value = 'Online';
             document.getElementById('meeting-enlace').value = '';
             document.getElementById('meeting-enlace').parentElement.style.display = 'block';
+            if (campoExternos) campoExternos.value = '';
             invReunion?.llenar();
             invReunion?.cambiarModalidad(false);
 
@@ -1300,6 +1309,8 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             const modalidad = document.getElementById('meeting-modalidad').value;
             const participantes = Array.from(document.querySelectorAll('#dropdown-participantes .items input[type="checkbox"]:checked'))
                 .map(cb => cb.value);
+            const externos = (campoExternos?.value || '').trim();
+            const hayInvitados = participantes.length > 0 || externos !== '';
 
             if (titulo === '' || fecha === '' || hora === '') {
                 alert('Por favor, llena el título, la fecha y la hora.');
@@ -1316,13 +1327,13 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             const errorInvitacion = invReunion?.validar(invitacion, {
                 presencial: modalidad === 'Presencial',
                 enlace,
-                vigente: estado === 'Programada' && participantes.length > 0 && fecha >= fechaLocalISO(new Date()),
+                vigente: estado === 'Programada' && hayInvitados && fecha >= fechaLocalISO(new Date()),
             });
             if (errorInvitacion) { alert(errorInvitacion); return; }
 
             let correo = null;
             btnSubmitMeeting.disabled = true;
-            if (invitacion.enviar_correo && participantes.length > 0) btnSubmitMeeting.textContent = 'Guardando y enviando…';
+            if (invitacion.enviar_correo && hayInvitados) btnSubmitMeeting.textContent = 'Guardando y enviando…';
             try {
                 ({ correo } = await pedir('php/reuniones/guardar.php', {
                     method: 'POST',
@@ -1336,6 +1347,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                         enlace,
                         ubicacion: invitacion.ubicacion,
                         indicaciones: invitacion.indicaciones,
+                        correos_externos: externos,
                         enviar_correo: invitacion.enviar_correo,
                         participantes
                     }
@@ -1348,7 +1360,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 btnSubmitMeeting.textContent = 'Guardar';
             }
             // Sin participantes no hay a quién escribirle: no hace falta avisar nada
-            if (participantes.length > 0 || correo?.estado !== 'omitido') avisarCorreo(correo);
+            if (hayInvitados || correo?.estado !== 'omitido') avisarCorreo(correo);
 
             const [anio, mes] = fecha.split('-').map(Number);
             irAMes(anio, mes - 1);   // ✅ siempre día 1 del mes de la reunión

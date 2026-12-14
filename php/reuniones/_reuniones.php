@@ -54,7 +54,7 @@ function consultarReuniones(mysqli $c, array $sesion, ?int $idReunion = null): a
     }
 
     $filas = $c->query(
-        'SELECT r.id_reunion, r.titulo, r.fecha, TIME_FORMAT(r.hora, \'%H:%i\') AS hora, r.modalidad, r.enlace, r.ubicacion, r.indicaciones, r.estatus,
+        'SELECT r.id_reunion, r.titulo, r.fecha, TIME_FORMAT(r.hora, \'%H:%i\') AS hora, r.modalidad, r.enlace, r.ubicacion, r.indicaciones, r.correos_externos, r.estatus,
                 r.id_empleado_creador, r.id_cliente_creador,
                 e.nombre AS e_n, e.apellido_paterno AS e_ap, e.apellido_materno AS e_am, cl.nombre_contacto AS c_nombre
          FROM reuniones r
@@ -102,12 +102,38 @@ function consultarReuniones(mysqli $c, array $sesion, ?int $idReunion = null): a
             'enlace'        => (string)($f['enlace'] ?? ''),
             'ubicacion'     => (string)($f['ubicacion'] ?? ''),
             'indicaciones'  => (string)($f['indicaciones'] ?? ''),
+            'correosExternos' => $esAdmin || esCreadorDe($sesion, $f) ? listaDeCorreos($f['correos_externos']) : [],
             'envios'        => $envios[(int)$f['id_reunion']] ?? null,   // correos: ['enviados' => n, 'errores' => n]
             'creador'       => $creador !== '' ? $creador : (string)($f['c_nombre'] ?? ''),
             'participantes' => $participantes[(int)$f['id_reunion']] ?? [],
             'puedeEditar'   => $esAdmin || esCreadorDe($sesion, $f),
         ];
     }, $filas);
+}
+
+/** Separa los correos guardados o escritos en el formulario (coma, punto y coma, espacio o salto de línea), sin repetir. */
+function listaDeCorreos(?string $texto): array
+{
+    $lista = [];
+    foreach (preg_split('/[\s,;]+/', (string)$texto, -1, PREG_SPLIT_NO_EMPTY) as $correo) {
+        $lista[mb_strtolower($correo)] ??= $correo;
+    }
+    return array_values($lista);
+}
+
+/** Correos de invitados que no son usuarios de la intranet, ya validados. */
+function correosExternosValidos(string $texto): array
+{
+    $lista = listaDeCorreos($texto);
+    if (count($lista) > 20) {
+        throw new InvalidArgumentException('Puedes escribir hasta 20 correos de otras personas.');
+    }
+    foreach ($lista as $correo) {
+        if (mb_strlen($correo) > 150 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+            throw new InvalidArgumentException("El correo «{$correo}» no es válido.");
+        }
+    }
+    return $lista;
 }
 
 /**

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * POST /php/reuniones/guardar.php
- * Cuerpo (JSON): { id?, titulo, fecha (AAAA-MM-DD), hora (HH:MM), estado, modalidad, enlace?, ubicacion?, indicaciones?, enviar_correo?, participantes: ["E-12", "C-5"] }
+ * Cuerpo (JSON): { id?, titulo, fecha (AAAA-MM-DD), hora (HH:MM), estado, modalidad, enlace?, ubicacion?, indicaciones?, correos_externos?, enviar_correo?, participantes: ["E-12", "C-5"] }
  *
  * Sin id crea la reunión (debe ser al menos para mañana). Con id la edita (solo quien la creó o Administración).
  * Avisa en la campana a los invitados nuevos, y a todos si la reunión cambia o se cancela. Con enviar_correo, también por correo.
@@ -67,7 +67,11 @@ try {
         $participantes = array_values(array_filter($participantes, static fn(array $p): bool => !($p[0] === $actor[0] && $p[1] === $actor[1])));
     }
 
-    if ($enviarCorreo && $participantes !== [] && $estado === 'Programada' && !citaPasada($fecha, $hora)) {
+    // Otras personas a las que solo se les avisa por correo. Un cliente no puede: solo invita a personal de Innology.
+    $cambiaExternos = array_key_exists('correos_externos', $in) && ($sesion['tipo'] ?? '') !== 'cliente';
+    $externos = $cambiaExternos ? correosExternosValidos($texto('correos_externos')) : [];
+
+    if ($enviarCorreo && ($participantes !== [] || $externos !== []) && $estado === 'Programada' && !citaPasada($fecha, $hora)) {
         $ayuda = ' O desmarca "Enviar invitación por correo".';
         if ($modalidad === 'Online' && $enlaceBD === null) {
             throw new InvalidArgumentException('Escribe el enlace de la reunión para incluirlo en el correo.' . $ayuda);
@@ -88,6 +92,9 @@ try {
             responder(403, ['ok' => false, 'error' => 'Solo quien creó la reunión (o Administración) puede editarla.']);
         }
         $estadoAnterior = $existente[0]['estado'];
+        if (!$cambiaExternos) {
+            $externos = $existente[0]['correosExternos'];
+        }
         foreach ($existente[0]['participantes'] as $p) {
             $anteriores[$p['id']] = true;
         }
@@ -95,13 +102,15 @@ try {
         throw new InvalidArgumentException('La reunión debe agendarse con al menos 1 día de anticipación.');
     }
 
+    $externosBD = $externos !== [] ? implode(', ', $externos) : null;
+
     $conexion->begin_transaction();
     try {
         if ($id > 0) {
             $st = $conexion->prepare(
-                'UPDATE reuniones SET titulo = ?, fecha = ?, hora = ?, modalidad = ?, enlace = ?, estatus = ?, ubicacion = ?, indicaciones = ? WHERE id_reunion = ?'
+                'UPDATE reuniones SET titulo = ?, fecha = ?, hora = ?, modalidad = ?, enlace = ?, estatus = ?, ubicacion = ?, indicaciones = ?, correos_externos = ? WHERE id_reunion = ?'
             );
-            $st->bind_param('ssssssssi', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $ubicacionBD, $indicacionesBD, $id);
+            $st->bind_param('sssssssssi', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $ubicacionBD, $indicacionesBD, $externosBD, $id);
             $st->execute();
             $st = $conexion->prepare('DELETE FROM reunion_participantes WHERE id_reunion = ?');
             $st->bind_param('i', $id);
@@ -110,10 +119,10 @@ try {
             $idEmpleado = $actor[0] === 'empleado' ? $actor[1] : null;
             $idCliente = $actor[0] === 'cliente' ? $actor[1] : null;
             $st = $conexion->prepare(
-                'INSERT INTO reuniones (titulo, fecha, hora, modalidad, enlace, estatus, id_empleado_creador, id_cliente_creador, ubicacion, indicaciones)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO reuniones (titulo, fecha, hora, modalidad, enlace, estatus, id_empleado_creador, id_cliente_creador, ubicacion, indicaciones, correos_externos)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $st->bind_param('ssssssiiss', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $idEmpleado, $idCliente, $ubicacionBD, $indicacionesBD);
+            $st->bind_param('ssssssiisss', $titulo, $fecha, $hora, $modalidad, $enlaceBD, $estado, $idEmpleado, $idCliente, $ubicacionBD, $indicacionesBD, $externosBD);
             $st->execute();
             $id = (int)$conexion->insert_id;
         }

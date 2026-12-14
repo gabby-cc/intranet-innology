@@ -29,16 +29,30 @@ function leerConfiguracion(mysqli $c): array
     }
 }
 
-/** Tabla configuracion + php/correo_config.php (los datos no vacíos del archivo tienen prioridad). */
-function configuracionCorreo(mysqli $c): array
+/**
+ * Tabla configuracion + php/correo_config.php (los datos no vacíos del archivo tienen prioridad).
+ * $modulo ('rh', 'comercial', 'soporte'): si el archivo lo trae en 'cuentas_por_modulo', se usa esa cuenta en vez de la general.
+ */
+function configuracionCorreo(mysqli $c, ?string $modulo = null): array
 {
     $conf = leerConfiguracion($c);
     $archivo = __DIR__ . '/correo_config.php';
     if (is_file($archivo)) {
         $propia = include $archivo;
         foreach (is_array($propia) ? $propia : [] as $clave => $valor) {
-            if (trim((string)$valor) !== '') {
+            if (!is_array($valor) && trim((string)$valor) !== '') {
                 $conf[(string)$clave] = trim((string)$valor);
+            }
+        }
+        $cuenta = $modulo !== null && is_array($propia) ? ($propia['cuentas_por_modulo'][$modulo] ?? null) : null;
+        if (is_array($cuenta)) {
+            // Cuenta propia: el usuario y la contraseña nunca se mezclan con los de la general (si faltan, se avisa)
+            $conf['smtp_usuario'] = $conf['smtp_password'] = '';
+            $conf['cuenta_propia'] = '1';
+            foreach ($cuenta as $clave => $valor) {
+                if (trim((string)$valor) !== '') {
+                    $conf[(string)$clave] = trim((string)$valor);
+                }
             }
         }
     }
@@ -63,10 +77,11 @@ function enviarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo): b
 /**
  * Igual que enviarCorreo (y opcionalmente con versión HTML), pero dice qué falló:
  * devuelve null si se envió, o un mensaje que se le puede mostrar al usuario.
+ * $modulo = desde qué cuenta sale (ver configuracionCorreo).
  */
-function intentarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo, ?string $html = null): ?string
+function intentarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo, ?string $html = null, ?string $modulo = null): ?string
 {
-    $conf = configuracionCorreo($c);
+    $conf = configuracionCorreo($c, $modulo);
     $host = $conf['smtp_host'] ?? '';
     $para = array_values(array_unique(array_filter($para, static fn($d): bool => (bool)filter_var($d, FILTER_VALIDATE_EMAIL))));
     if ($para === []) {
@@ -74,6 +89,9 @@ function intentarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo, 
     }
     if ($host === '') {
         return 'La intranet todavía no tiene una cuenta de correo configurada. Avisa al administrador.';
+    }
+    if (isset($conf['cuenta_propia']) && $conf['smtp_usuario'] === '') {
+        return 'Falta configurar la cuenta de correo de este módulo. Avisa al administrador.';
     }
     $puerto = (int)($conf['smtp_puerto'] ?? 0) ?: 587;
     $usuario = $conf['smtp_usuario'] ?? '';

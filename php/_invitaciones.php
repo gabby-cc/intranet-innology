@@ -16,6 +16,7 @@ require_once __DIR__ . '/_correo.php';
 
 const ESTATUS_CITA_VIGENTE = ['Programada', 'Reprogramada'];
 const SEGUNDOS_ENTRE_REENVIOS = 60;
+const MODULO_DE_ORIGEN = ['entrevista' => 'rh', 'reunion' => 'comercial', 'calendario' => 'soporte'];   // de qué cuenta sale el correo
 
 /* ------------------------------------------------------------------ datos del formulario */
 
@@ -288,8 +289,8 @@ function procesarCita(
             }
         }
 
-        [$asunto, $texto, $html] = redactarInvitacion($c, $tipo, $d, $cambios);
-        $error = $errorComun ?? intentarCorreo($c, [$d['correo']], $asunto, $texto, $html);
+        [$asunto, $texto, $html] = redactarInvitacion($c, $origen, $tipo, $d, $cambios);
+        $error = $errorComun ?? intentarCorreo($c, [$d['correo']], $asunto, $texto, $html, MODULO_DE_ORIGEN[$origen]);
 
         $estado = $error === null ? 'enviado' : 'error';
         $json = json_encode($d, JSON_UNESCAPED_UNICODE);
@@ -328,6 +329,10 @@ function enviarInvitacionesReunion(mysqli $c, array $r, ?int $usuario, bool $for
         foreach ($r['participantes'] as $p) {
             $correo = trim($p['correo']);
             $envios[mb_strtolower($correo)] = ['nombre' => $p['nombre'], 'correo' => $correo, 'estatus' => $r['estado']] + $base;
+        }
+        // Personas que no son usuarios de la intranet (solo se conoce su correo)
+        foreach ($r['correosExternos'] as $correo) {
+            $envios[mb_strtolower($correo)] ??= ['nombre' => '', 'correo' => $correo, 'estatus' => $r['estado']] + $base;
         }
         if ($envios === []) {
             $resultadoVacio = 'La reunión no tiene participantes a quienes enviarles el correo.';
@@ -414,20 +419,26 @@ function fechaLarga(string $fecha): string
     return $dias[(int)$f->format('w')] . ' ' . $f->format('j') . ' de ' . $meses[(int)$f->format('n') - 1] . ' de ' . $f->format('Y');
 }
 
-/** Devuelve [asunto, texto plano, html]. */
-function redactarInvitacion(mysqli $c, string $tipo, array $d, array $cambios): array
+/** Mensaje precargado según el módulo ($origen). Devuelve [asunto, texto plano, html]. */
+function redactarInvitacion(mysqli $c, string $origen, string $tipo, array $d, array $cambios): array
 {
     $h = static fn(?string $t): string => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
-    $empresa = (configuracionCorreo($c)['empresa'] ?? '') ?: 'Innology Services';
+    $empresa = (configuracionCorreo($c, MODULO_DE_ORIGEN[$origen])['empresa'] ?? '') ?: 'Innology Services';
     $cuando = date('d/m/Y', strtotime($d['fecha'])) . ' ' . $d['hora'];
 
+    // Cómo se le llama a la cita, el texto de la invitación y cómo se presenta al responsable en cada módulo
+    [$cita, $invita, $quien] = match ($origen) {
+        'entrevista' => ['entrevista', "Como parte de nuestro proceso de selección en {$empresa}, te invitamos a una entrevista. Estos son los datos:", 'Te entrevistará'],
+        'reunion'    => ['reunión', "El equipo comercial de {$empresa} te invita a una reunión. Estos son los datos:", 'Te atenderá'],
+        'calendario' => ['reunión', "{$empresa} te invita a la siguiente reunión:", 'Organiza'],
+    };
     [$prefijo, $titulo, $intro] = match ($tipo) {
-        'invitacion'  => ['Invitación', 'Tienes una cita programada', "{$empresa} te invita a la siguiente cita:"],
-        'cambio'      => ['Cambio en tu cita', 'Tu cita cambió', 'Hubo cambios en tu cita (' . mb_strtolower(implode(', ', $cambios)) . '). Estos son los datos actualizados:'],
-        'cancelacion' => ['Cita cancelada', 'Tu cita fue cancelada', 'Te informamos que la siguiente cita fue cancelada:'],
+        'invitacion'  => ['Invitación', "Tienes una {$cita} programada", $invita],
+        'cambio'      => ["Cambio en tu {$cita}", "Tu {$cita} cambió", "Hubo cambios en tu {$cita} (" . mb_strtolower(implode(', ', $cambios)) . '). Estos son los datos actualizados:'],
+        'cancelacion' => [ucfirst($cita) . ' cancelada', "Tu {$cita} fue cancelada", "Te informamos que la siguiente {$cita} fue cancelada:"],
     };
     if ($d['retirado'] ?? false) {   // la reunión sigue, pero quitaron a esta persona
-        [$prefijo, $titulo, $intro] = ['Ya no es necesaria tu asistencia', 'Ya no es necesaria tu asistencia', 'Te informamos que ya no es necesario que asistas a la siguiente cita:'];
+        [$prefijo, $titulo, $intro] = ['Ya no es necesaria tu asistencia', 'Ya no es necesaria tu asistencia', 'Te informamos que ya no es necesario que asistas a la siguiente reunión:'];
     }
     $asunto = "{$prefijo}: {$d['motivo']} - {$cuando}";
 
@@ -442,7 +453,7 @@ function redactarInvitacion(mysqli $c, string $tipo, array $d, array $cambios): 
             $filas['Ubicación'] = $d['ubicacion'];
         }
     }
-    $filas['Responsable'] = $d['responsable'];
+    $filas[$quien] = $d['responsable'];
     if ($tipo !== 'cancelacion' && $d['indicaciones']) {
         $filas['Información adicional'] = $d['indicaciones'];
     }
@@ -450,12 +461,12 @@ function redactarInvitacion(mysqli $c, string $tipo, array $d, array $cambios): 
     // Botón: entrar a la reunión (en línea) o ver el lugar en el mapa (presencial)
     [$url, $boton] = match (true) {
         $tipo === 'cancelacion' => [null, ''],
-        (bool)$d['enlace']      => [$d['enlace'], 'Entrar a la reunión'],
+        (bool)$d['enlace']      => [$d['enlace'], "Entrar a la {$cita}"],
         (bool)$d['ubicacion']   => ['https://www.google.com/maps/search/?api=1&query=' . rawurlencode($d['ubicacion']), 'Ver en el mapa'],
         default                 => [null, ''],
     };
 
-    $texto = "Hola, {$d['nombre']}:\n\n{$intro}\n\n";
+    $texto = ($d['nombre'] !== '' ? "Hola, {$d['nombre']}" : 'Hola') . ":\n\n{$intro}\n\n";
     $tabla = '';
     foreach ($filas as $etiqueta => $valor) {
         $texto .= "{$etiqueta}: {$valor}\n";
@@ -471,7 +482,7 @@ function redactarInvitacion(mysqli $c, string $tipo, array $d, array $cambios): 
         . '<body style="margin:0;padding:24px;background:#F3F4F6;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1F2937;">'
         . '<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:8px;border-top:5px solid #C8102E;padding:28px;">'
         . '<h1 style="margin:0 0 16px;font-size:20px;color:#1F2937;">' . $h($titulo) . '</h1>'
-        . '<p style="margin:0 0 12px;">Hola, <strong>' . $h($d['nombre']) . '</strong>:</p>'
+        . '<p style="margin:0 0 12px;">Hola' . ($d['nombre'] !== '' ? ', <strong>' . $h($d['nombre']) . '</strong>' : '') . ':</p>'
         . '<p style="margin:0 0 12px;">' . $h($intro) . '</p>'
         . '<table style="border-collapse:collapse;width:100%;font-size:14px;margin:0 0 20px;">' . $tabla . '</table>';
     if ($url !== null) {

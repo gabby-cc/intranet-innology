@@ -23,6 +23,7 @@
    - `sql/013_invitaciones_correo.sql` y `sql/014_correo_reuniones.sql` → **obligatorios**: invitaciones por correo de entrevistas y reuniones.
    - `sql/015_redes_sociales_multiples.sql` → **obligatorio** para Comercial: varias redes sociales por cliente y alianza.
    - `sql/016_paises_multiples.sql` → **obligatorio** para Comercial: varios países por cliente y alianza.
+   - `sql/017_correos_externos_reuniones.sql` → **obligatorio** para el calendario: invitar por correo a quien no tiene usuario.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
    correo existe, en qué formato está guardada la contraseña, si el estatus permite entrar y si su rol tiene módulos. Con `APP_DEBUG = true`,
