@@ -205,6 +205,11 @@ function correoEnUso(mysqli $c, string $correo, ?string $tipoExcluir = null, ?in
 /** Evita quedarse sin nadie que administre: no se puede quitar el acceso al último empleado con el módulo Administración. */
 function exigirQueQuedeAdmin(mysqli $c, int $idEmpleado): void
 {
+    // Una revisión a la vez: si dos administradores se desactivan uno al otro al mismo tiempo, el segundo espera
+    // a que se guarde el primero y ya lo ve. El candado se suelta solo al terminar la petición (se cierra la conexión).
+    if ((int)$c->query("SELECT GET_LOCK('innology_ultimo_admin', 10)")->fetch_row()[0] !== 1) {
+        throw new RuntimeException('No se pudo revisar a los administradores; intenta de nuevo.');
+    }
     $admins = empleadosConModulo($c, MOD_ADMIN);
     $ids = array_map(static fn(array $f): int => (int)$f['id_empleado'], $admins);
     if (!in_array($idEmpleado, $ids, true)) {
