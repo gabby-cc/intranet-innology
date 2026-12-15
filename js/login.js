@@ -136,7 +136,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Solo para mostrar nombre y rol en pantalla. Los permisos reales los valida PHP.
                 sessionStorage.setItem('innology_user', JSON.stringify(data.data.usuario));
                 sessionStorage.setItem('innology_auth', 'true');
-                window.location.href = 'intranet.html';
+                // Si llegó desde el enlace de un correo (js/main.js lo guarda), se abre ese ticket
+                const volver = sessionStorage.getItem('innology_volver') || '';
+                sessionStorage.removeItem('innology_volver');
+                window.location.href = 'intranet.html' + (/^#ticket=[A-Za-z0-9-]{1,30}$/.test(volver) ? volver : '');
                 return;
             }
 

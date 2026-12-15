@@ -43,7 +43,12 @@ try {
 if (!currentUser || currentUser.estado === 'Inactivo') {
     sessionStorage.removeItem('innology_user');
     sessionStorage.removeItem('innology_auth');
-    alert('⛔ Tu cuenta ha sido desactivada o la sesión expiró.');
+    // Vino de un enlace a un ticket (correo): después de entrar, se abre ese ticket (lo lee js/login.js)
+    if (/^#ticket=[A-Za-z0-9-]{1,30}$/.test(window.location.hash)) {
+        sessionStorage.setItem('innology_volver', window.location.hash);
+    } else {
+        alert('⛔ Tu cuenta ha sido desactivada o la sesión expiró.');
+    }
     window.location.href = 'index.html';
     return;
 }
@@ -1379,6 +1384,17 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     try { await cargarDatosRH(); } catch (e) { console.warn('No se pudieron cargar los datos de RH:', e); }
     await recargarReuniones();
     try { renderCumpleanos(); } catch (e) { console.error('Error en Cumpleaños:', e); }
+
+    // Enlace directo a un ticket (viene en los correos): intranet.html#ticket=TK-0005
+    const folioDelEnlace = /^#ticket=([A-Za-z0-9-]{1,30})$/.exec(window.location.hash)?.[1];
+    if (folioDelEnlace) {
+        if (nivelTickets && window.ticketDetailController && ticketModel.getTicketById(folioDelEnlace)) {
+            await window.ticketDetailController.openTicket(folioDelEnlace);
+        } else {
+            alert(`⛔ El ticket ${folioDelEnlace} no existe o no tienes acceso a él.`);
+            if (nivelTickets) switchView('view-tickets');
+        }
+    }
 
     // Cambios hechos en las pantallas de RH: se actualiza el inicio
     window.addEventListener('rhDataUpdated', () => {

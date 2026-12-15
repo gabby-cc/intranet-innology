@@ -481,10 +481,13 @@
             <div class="modal-overlay" id="assign-modal">
                 <div class="modal-content" style="max-width: 400px;">
                     <div class="modal-header">
-                        <h2>Asignar Consultor</h2>
+                        <h2 id="assign-modal-titulo">Asignar Consultor</h2>
                         <button class="modal-close" id="btn-cerrar-modal-assign">✕</button>
                     </div>
                     <div class="modal-body">
+                        <p id="assign-modal-nota" style="display: none; font-size: 0.85rem; color: #6B7280; margin: 0 0 12px;">
+                            Las horas del consultor actual se conservan. Si eliges al mismo consultor, solo queda registrado el escalamiento.
+                        </p>
                         <div class="form-group">
                             <label>Selecciona al consultor</label>
                             <select id="select-consultor" class="form-control"></select>

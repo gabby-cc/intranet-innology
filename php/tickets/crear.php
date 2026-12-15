@@ -10,9 +10,11 @@ declare(strict_types=1);
  * Lo pueden usar un cliente (el ticket queda a su nombre) o quien tenga el módulo Administración
  * (debe indicar la empresa del cliente, tal como está registrada).
  * Prioridad, tipo y país se validan contra los catálogos de la base de datos.
+ * Avisa a los administradores en la campana y por correo (php/tickets/_correo_tickets.php), con un enlace al ticket.
  */
 
 require_once __DIR__ . '/_tickets.php';
+require_once __DIR__ . '/_correo_tickets.php';   // correo a los administradores
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     responder(405, ['ok' => false, 'error' => 'Método no permitido.']);
@@ -121,7 +123,15 @@ try {
         "Se creó el ticket {$folio}: «{$titulo}». Está en espera de asignación.", $idTicket, $actor);
 
     $creado = consultarTickets($conexion, $sesion, $idTicket);
-    responder(201, ['ok' => true, 'data' => ['ticket' => $creado[0]]]);
+
+    // Primero se contesta (quien crea el ticket no espera) y después sale el correo a los administradores
+    responderYSeguir(201, ['ok' => true, 'data' => ['ticket' => $creado[0]]]);
+    try {
+        correoTicketNuevo($conexion, $creado[0], $actor);
+    } catch (Throwable $e) {
+        error_log('[Innology] tickets/crear.php, correo a administradores: ' . $e->getMessage());
+    }
+    exit;
 
 } catch (InvalidArgumentException $e) {
     errorValidacion($e);

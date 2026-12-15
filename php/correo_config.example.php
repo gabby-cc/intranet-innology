@@ -19,6 +19,9 @@ return [
     'smtp_puerto'       => '587',          // 587 (STARTTLS) o 465 (SSL). La conexión siempre va cifrada.
     'smtp_usuario'      => 'informes@innologyservices.com',   // cuenta que envía (Google Workspace)
     'smtp_password'     => '',             // contraseña de aplicación
+    // Dirección de la intranet para los enlaces de los correos (ej. http://192.168.1.50/intranet-innology).
+    // Vacío = la dirección con la que se abrió la página; "localhost" solo funciona en la computadora del servidor.
+    'url_intranet'      => '',
     'empresa'           => 'Innology Services',
     'direccion_empresa' => '',             // dirección de las oficinas: se propone en las citas presenciales
 

@@ -273,13 +273,22 @@ export class TicketDetailController {
         }).join('');
     }
 
-    async abrirModalAsignacion() {
+    /** modo: 'asignar' (botón Asignar / Reasignar) o 'escalar' (botón Escalar: se elige a quién pasa el ticket). */
+    async abrirModalAsignacion(modo = 'asignar') {
         if (this.userRole !== 'admin') {
             alert('⛔ Solo el administrador puede reasignar tickets.');
             return;
         }
         const ticket = this.model.getTicketById(this.currentTicketId);
         if (ticket && ticket.status === 'Resuelto') return;
+
+        this.modoModalAsignacion = modo;
+        const titulo = document.getElementById('assign-modal-titulo');
+        if (titulo) titulo.textContent = modo === 'escalar' ? 'Escalar ticket' : 'Asignar Consultor';
+        const nota = document.getElementById('assign-modal-nota');
+        if (nota) nota.style.display = modo === 'escalar' ? 'block' : 'none';
+        const btnAceptar = document.getElementById('btn-confirmar-assign');
+        if (btnAceptar) btnAceptar.textContent = modo === 'escalar' ? 'Escalar' : 'Aceptar';
 
         const modal = document.getElementById('assign-modal');
         const select = document.getElementById('select-consultor');
@@ -328,18 +337,23 @@ export class TicketDetailController {
         const select = document.getElementById('select-consultor');
         const idConsultor = select ? parseInt(select.value, 10) : 0;
         if (!this.currentTicketId || !idConsultor) return;
+        const escalando = this.modoModalAsignacion === 'escalar';
 
         try {
-            await this.model.asignarResponsable(this.currentTicketId, idConsultor);
+            if (escalando) {
+                await this.model.escalar(this.currentTicketId, '', idConsultor);
+            } else {
+                await this.model.asignarResponsable(this.currentTicketId, idConsultor);
+            }
         } catch (error) {
-            alert('No se pudo asignar el ticket: ' + error.message);
+            alert((escalando ? 'No se pudo escalar el ticket: ' : 'No se pudo asignar el ticket: ') + error.message);
             return;
         }
 
         this.cerrarModalAsignacion();
         this.loadTicket(this.currentTicketId);
         this.notifyChange();
-        // Los avisos al consultor, al anterior y al cliente los crea el servidor (asignar.php)
+        // Los avisos (campana y correo al consultor que lo recibe) los crea el servidor (asignar.php / escalar.php)
     }
 
     abrirModalHoras() {
@@ -499,17 +513,8 @@ export class TicketDetailController {
             return;
         }
         if (!this.currentTicketId) return;
-        if (!confirm('¿Escalar este ticket? Las horas del consultor actual se conservarán por separado.')) return;
-
-        try {
-            await this.model.escalar(this.currentTicketId);
-        } catch (error) {
-            alert('No se pudo escalar el ticket: ' + error.message);
-            return;
-        }
-
-        this.renderHistorial();
-        this.notifyChange();
+        // Se elige a quién pasa el ticket en la misma ventana de asignación (confirmarAsignacion lo envía)
+        await this.abrirModalAsignacion('escalar');
     }
 
     async cerrarTicket() {

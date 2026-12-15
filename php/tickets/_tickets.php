@@ -250,6 +250,76 @@ function registrarHistorial(
     $st->execute();
 }
 
+/** Empleado que puede recibir tickets (activo y con el módulo Tickets). Si no, error de validación. */
+function consultorParaTicket(mysqli $c, int $idConsultor): array
+{
+    $fila = empleadosConModulo($c, MOD_TICKETS, $idConsultor);
+    if (count($fila) === 0) {
+        throw new InvalidArgumentException('Esa persona no puede atender tickets (está inactiva o no tiene acceso al módulo Tickets).');
+    }
+    return $fila[0];
+}
+
+/**
+ * Pasa el ticket a $idConsultor. Se llama DENTRO de la transacción de quien la usa (asignar.php / escalar.php).
+ * Guarda la fecha y hora de asignación y reinicia el conteo de recordatorios: desde aquí, los avisos
+ * del ticket son solo para el consultor nuevo (todos salen de tickets.id_consultor_actual).
+ */
+function aplicarAsignacion(
+    mysqli $c, array $sesion, array $ticket, int $idConsultor, string $nombreNuevo,
+    ?string $observaciones, bool $porEscalamiento = false
+): void {
+    $idTicket = (int)$ticket['idTicket'];
+    $st = $c->prepare(
+        'UPDATE tickets SET id_consultor_actual = ?, fecha_asignacion = NOW(), recordatorios_enviados = 0,
+                fecha_ultimo_recordatorio = NULL, fecha_actualizacion = NOW()
+         WHERE id_ticket = ?'
+    );
+    $st->bind_param('ii', $idConsultor, $idTicket);
+    $st->execute();
+
+    $idAsignador = (int)$sesion['id'];
+    $st = $c->prepare(
+        'INSERT INTO asignaciones_ticket (id_ticket, id_consultor, id_asignador, fecha_asignacion, observaciones)
+         VALUES (?, ?, ?, NOW(), ?)'
+    );
+    $st->bind_param('iiis', $idTicket, $idConsultor, $idAsignador, $observaciones);
+    $st->execute();
+
+    // Un ticket recién abierto pasa a "Asignado"; si ya estaba en trabajo, conserva su estado
+    if ($ticket['estadoBD'] === 'Abierto') {
+        cambiarEstado($c, $idTicket, 'Asignado');
+    }
+
+    $anterior = $ticket['responsable'] !== 'Sin asignar' ? $ticket['responsable'] : null;
+    if ($porEscalamiento) {
+        $texto = $anterior === null ? "Ticket escalado a {$nombreNuevo}" : "Ticket escalado de {$anterior} a {$nombreNuevo}";
+    } else {
+        $texto = $anterior === null ? "Ticket asignado a {$nombreNuevo}" : "Ticket reasignado de {$anterior} a {$nombreNuevo}";
+    }
+    registrarHistorial($c, $idTicket, $sesion, $anterior === null ? 'asignacion' : 'reasignacion', $anterior, $nombreNuevo, $texto);
+}
+
+/** Avisos de la campana después de aplicarAsignacion(): al consultor nuevo, al anterior (si había) y al cliente. */
+function avisarAsignacion(mysqli $c, array $sesion, array $ticket, int $idConsultor, string $nombreNuevo): void
+{
+    $idTicket = (int)$ticket['idTicket'];
+    $folio = $ticket['folio'];
+    $actor = destinoDeSesion($sesion);
+    notificar($c, [['empleado', $idConsultor]], 'ticket', 'Ticket asignado',
+        "Se te asignó el ticket {$folio}: «{$ticket['titulo']}».", $idTicket, $actor);
+    $idAnterior = $ticket['idResponsable'] ?? null;
+    if ($idAnterior !== null && $idAnterior !== $idConsultor) {
+        notificar($c, [['empleado', (int)$idAnterior]], 'ticket', 'Ticket reasignado',
+            "El ticket {$folio} se reasignó a {$nombreNuevo}.", $idTicket, $actor);
+    }
+    $involucrados = involucradosTicket($c, $idTicket);
+    if ($involucrados['cliente'] !== null) {
+        notificar($c, [['cliente', $involucrados['cliente']]], 'ticket', 'Ticket en atención',
+            "Tu ticket {$folio} ya tiene un consultor asignado: {$nombreNuevo}.", $idTicket);
+    }
+}
+
 /** Autor de un registro: el empleado o, si no hay, el cliente. */
 function autorDe(array $f, string $prefEmpleado = 'e', string $colCliente = 'c_nombre'): string
 {

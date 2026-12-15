@@ -300,9 +300,10 @@ export class TicketModel {
         return aplicarDetalle(data);
     }
 
-    async escalar(ticketId, motivo = '') {
+    /** Escala el ticket; si se da idConsultor (otra persona), el ticket pasa a ese consultor. */
+    async escalar(ticketId, motivo = '', idConsultor = 0) {
         const ticket = this.getTicketById(ticketId);
-        const data = await api('escalar.php', { method: 'POST', body: { idTicket: ticket.idTicket, motivo } });
+        const data = await api('escalar.php', { method: 'POST', body: { idTicket: ticket.idTicket, motivo, idConsultor } });
         return aplicarDetalle(data);
     }
 

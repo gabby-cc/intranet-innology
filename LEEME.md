@@ -24,6 +24,8 @@
    - `sql/015_redes_sociales_multiples.sql` → **obligatorio** para Comercial: varias redes sociales por cliente y alianza.
    - `sql/016_paises_multiples.sql` → **obligatorio** para Comercial: varios países por cliente y alianza.
    - `sql/017_correos_externos_reuniones.sql` → **obligatorio** para el calendario: invitar por correo a quien no tiene usuario.
+   - `sql/018_asignacion_tickets.sql` → **obligatorio** para Tickets: fecha de asignación y conteo de recordatorios de cada ticket.
+   - `sql/019_recordatorios_tickets.sql` → horario de los recordatorios de tickets en `configuracion` (sin ella se usan los valores de omisión).
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
    correo existe, en qué formato está guardada la contraseña, si el estatus permite entrar y si su rol tiene módulos. Con `APP_DEBUG = true`,
@@ -52,6 +54,34 @@ quienes tienen el módulo Administración. La respuesta es la misma exista o no 
 Para que la intranet pueda enviar correos, copia `php/correo_config.example.php` como `php/correo_config.php` y llénalo (ese archivo
 lleva la contraseña y no se sube a Git). Sin él todo funciona, pero al programar una cita avisa que no hay cuenta de correo.
 `direccion_empresa` es la dirección que se propone en las citas presenciales. Cada envío queda en `invitaciones_correo`.
+
+**Ticket nuevo:** al crearse un ticket, cada administrador activo (módulo Administración), menos quien lo creó, recibe un correo
+con folio, cliente, tipo, prioridad, descripción y un botón que abre el ticket (`intranet.html#ticket=TK-0005`; si no hay sesión,
+primero pide entrar). Sale de la cuenta general (Soporte) y después de contestarle a quien lo crea, así no lo hace esperar.
+Pon `url_intranet` en `php/correo_config.php` con la dirección que usan los demás (p. ej. `http://192.168.1.50/intranet-innology`);
+si se deja vacío, el enlace usa la dirección con la que se abrió la página y `localhost` solo funciona en el servidor.
+
+**Ticket asignado, reasignado o escalado:** solo el consultor que recibe el ticket recibe un correo con los mismos datos y el
+enlace (si alguien se lo asigna a sí mismo, no se le manda). Se guarda la fecha y hora de asignación (`tickets.fecha_asignacion`)
+y el conteo de recordatorios vuelve a 0 (`recordatorios_enviados`, `fecha_ultimo_recordatorio`). Los avisos siguientes del ticket
+salen de `tickets.id_consultor_actual`, así que el consultor anterior ya no los recibe. `escalar.php` acepta `idConsultor`: si es
+otra persona, el ticket pasa a ella igual que al asignarlo; si no viene o es el mismo, solo queda registrado el escalamiento.
+
+**Recordatorios de tickets abiertos** (`php/cron/recordatorios_tickets.php`): cada 2 horas **hábiles** se le manda un correo al
+consultor actual de cada ticket abierto, contadas desde el último recordatorio o, si no hay, desde la asignación. Solo se cuentan
+y se envían de lunes a viernes de 09:00 a 18:00 (America/Mexico_City): un ticket asignado el viernes a las 17:00 recibe su
+primer recordatorio el lunes a las 10:00, y uno asignado de noche, a las 11:00 del día hábil siguiente. Se detienen al cerrar el
+ticket y empiezan de cero con el consultor nuevo al reasignarlo. Si el correo falla, no se anota y se reintenta en la siguiente vuelta.
+
+- **Horario:** en la tabla `configuracion` (phpMyAdmin): `tickets_recordatorio_horas`, `horario_laboral_dias` (1 = lunes … 7 = domingo),
+  `horario_laboral_inicio`, `horario_laboral_fin` (HH:MM) y `timezone`. Un valor mal escrito se cambia por el de omisión y queda en el log.
+- **Programarlo** (Programador de tareas de Windows, cada 15 minutos; en una consola como administrador):
+  ```
+  schtasks /Create /TN "Innology - Recordatorios de tickets" /SC MINUTE /MO 15 /RU SYSTEM ^
+    /TR "C:\xampp\php\php.exe C:\xampp\htdocs\intranet-innology\php\cron\recordatorios_tickets.php"
+  ```
+  MySQL debe estar encendido. Para revisar sin enviar nada: `C:\xampp\php\php.exe php\cron\recordatorios_tickets.php --simular`.
+  Desde el navegador no se puede abrir (responde 403).
 
 ## Quién puede qué lo decide la base de datos
 

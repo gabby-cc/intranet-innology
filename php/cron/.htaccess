@@ -1,0 +1,2 @@
+# Los procesos de esta carpeta solo se ejecutan desde la consola (Programador de tareas), nunca desde el navegador.
+Require all denied
