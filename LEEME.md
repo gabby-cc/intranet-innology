@@ -33,6 +33,7 @@
      calculan la liberación de los JCF (ver «Personal de RH» abajo).
    - `sql/026_tickets_tecnico_funcional.sql` → **obligatorio**: tipos de ticket Técnico y Funcional con sus campos.
    - `sql/027_huellas_pdf_tickets.sql` → **obligatorio** para el historial en PDF: tabla `huellas_pdf_tickets` (huellas SHA-256).
+   - `sql/028_contratos_juridico.sql` → **obligatorio**: el módulo Contratos solo para Administrador y Jurídico.
    - Todos se pueden volver a ejecutar sin dañar nada: no borran ni sobrescriben datos.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
@@ -239,6 +240,33 @@ Tablas `reuniones` y `reunion_participantes`. Las reuniones comerciales siguen e
 ve todas las reuniones; los demás ven las que crearon y aquellas a las que los invitaron. Solo quien creó la reunión, o
 Administración, puede editarla. Las reuniones se agendan con al menos un día de anticipación.
 
+## Contratos
+
+Menú **Contratos** (`php/contratos/`, `js/controllers/ContratosController.js`). Usa las tablas que ya existían en la base
+(`contratos`, `estados_contrato`, `documentos`, `firmas`, `historial_contratos`); el único script es el de permisos, `sql/028`.
+
+- **Quién:** solo los roles **Administrador** y **Jurídico** tienen el módulo **Contratos** (`sql/028_contratos_juridico.sql`;
+  los demás roles no ven el menú y `php/contratos/` les responde 403). Ellos ven todos, crean, envían y cancelan. Cada **cliente** ve los suyos en **Mis contratos** (nunca los borradores) y los firma.
+- **Submenús** (módulo Contratos): **Panel de contratos** (totales, seguimiento por estado, recientes, los que esperan firma
+  y clientes recientes; todo es clicable), **Todos los contratos** (con filtros), **Clientes** (lista, detalle con sus contratos,
+  nuevo, editar y activar/desactivar) y **Nuevo contrato**. Los clientes son los mismos de Gestión de Usuarios: se guardan con
+  `php/usuarios/guardar.php` y `estado.php`, que con el módulo Contratos (sin Administración) solo dejan tocar clientes.
+- **Flujo:** Borrador → Enviado → Visto (cuando el cliente lo abre) → Firmado. Cualquiera menos Firmado se puede Cancelar
+  (con motivo opcional). Todo movimiento queda en `historial_contratos`. Folio consecutivo por año: `CT-2026-0001`.
+- **Nuevo contrato:** (también desde el detalle del cliente, ya con él elegido) cliente activo, título, descripción, fecha límite y el PDF (máx. 10 MB, se revisa que sea PDF de verdad).
+  Queda en Borrador; el cliente lo ve hasta que se le envía.
+- **Firma:** el cliente dibuja su firma (mouse o dedo) y confirma que leyó y acepta. Se guardan la imagen (`firmas.firma_digital`),
+  la fecha, la hora y la IP. Se genera una **copia del PDF con una hoja de firma al final** (datos del firmante, firma y la huella
+  SHA-256 del PDF que firmó); el PDF original no se modifica. La huella del PDF firmado queda en el historial. Si el PDF original
+  usa un formato que la librería no puede leer, se genera solo la hoja como "Constancia de firma" y la firma vale igual.
+- **Avisos:** al enviar, campana y correo al cliente con el enlace `intranet.html#contrato=CT-…`. Al firmar, campana y correo
+  (con el PDF firmado adjunto) a quienes tienen el módulo Contratos, y correo al cliente con su copia. Si el correo falla,
+  el contrato sigue su curso. Salen de la cuenta general (`php/correo_config.php`) con la plantilla de los tickets.
+- **Archivos:** `/storage/contratos` (el navegador no los abre directo; `php/contratos/archivo.php` revisa el permiso).
+  **Contratos del sistema anterior:** sus PDF estaban en `uploads/contratos/` del otro sitio. Para que se puedan abrir,
+  copia esos archivos (con el mismo nombre) a `storage/contratos/`. Sus firmas se ven igual porque están en la base.
+- **Librerías:** FPDI + FPDF (Composer, ya incluidas en `vendor/`). No necesitan la extensión GD.
+
 ## Documentos
 
 Tabla `documentos_intranet`; los archivos están en `/storage/documentos`. El personal ve todos los documentos del módulo
@@ -284,7 +312,7 @@ con la tabla `empleados` (las cuentas de la intranet).
 - **Migración** (`sql/023`): copia todo sin tocar las tablas viejas (`trainees`, `pjcf`, `registro_horas_trainee`,
   `asistencia_jcf`, `agenda_entrevistas`, `documentos_cv`) y al final muestra una tabla «antes / migrados» que debe
   coincidir. Se puede ejecutar más de una vez sin duplicar. Los apellidos se separan por la primera palabra; los
-  compuestos («De la Cruz») hay que corregirlos con «Editar datos». Las tablas viejas se borrarán con `sql/028` cuando
+  compuestos («De la Cruz») hay que corregirlos con «Editar datos». Las tablas viejas se borrarán con un script posterior (`sql/029` o siguiente) cuando
   se confirme que todo funciona.
 
 ## Noticias

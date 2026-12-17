@@ -17,6 +17,9 @@ const ESTILO_CORREO_TICKET = [
     'asignacion'   => ['etiqueta' => 'Asignación',    'color' => '#1D4ED8'],
     'recordatorio' => ['etiqueta' => 'Recordatorio',  'color' => '#B45309'],
     'historial_pdf' => ['etiqueta' => 'Historial',    'color' => '#047857'],
+    // Contratos (php/contratos/): misma plantilla, con 'seccion' => 'Contratos'
+    'contrato_enviado' => ['etiqueta' => 'Contrato por firmar', 'color' => '#1D4ED8'],
+    'contrato_firmado' => ['etiqueta' => 'Contrato firmado',    'color' => '#047857'],
 ];
 
 /** Color de cada prioridad (las que no estén aquí salen en gris). */
@@ -39,6 +42,7 @@ const COLOR_PRIORIDAD_CORREO = [
  *   'filas'   => etiqueta => valor (la fila 'Prioridad' se pinta con su color),
  *   'boton'   => texto del botón,
  *   'url'     => enlace del botón,
+ *   'seccion' => (opcional) texto gris junto al nombre de la empresa; si no viene, "Soporte",
  * ]
  */
 function plantillaCorreoTicket(array $d): array
@@ -82,7 +86,7 @@ function plantillaCorreoTicket(array $d): array
         . 'border-radius:8px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1F2937;line-height:1.5;">'
         // encabezado
         . '<tr><td style="background:#1F2937;border-bottom:4px solid #C8102E;padding:18px 28px;color:#FFFFFF;font-size:17px;font-weight:bold;">'
-        . $h($empresa) . ' <span style="color:#9CA3AF;font-weight:normal;font-size:14px;">· Soporte</span></td></tr>'
+        . $h($empresa) . ' <span style="color:#9CA3AF;font-weight:normal;font-size:14px;">· ' . $h((string)($d['seccion'] ?? 'Soporte')) . '</span></td></tr>'
         // cuerpo
         . '<tr><td style="padding:26px 28px 8px;">'
         . '<span style="display:inline-block;padding:3px 12px;border-radius:12px;background:' . $estilo['color']

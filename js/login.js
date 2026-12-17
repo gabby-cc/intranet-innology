@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Si llegó desde el enlace de un correo (js/main.js lo guarda), se abre ese ticket
                 const volver = sessionStorage.getItem('innology_volver') || '';
                 sessionStorage.removeItem('innology_volver');
-                window.location.href = 'intranet.html' + (/^#ticket=[A-Za-z0-9-]{1,30}$/.test(volver) ? volver : '');
+                window.location.href = 'intranet.html' + (/^#(ticket|contrato)=[A-Za-z0-9-]{1,30}$/.test(volver) ? volver : '');
                 return;
             }
 

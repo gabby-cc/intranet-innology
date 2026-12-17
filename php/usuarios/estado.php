@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * POST /php/usuarios/estado.php  (solo con el módulo Administración)
+ * POST /php/usuarios/estado.php  (módulo Administración; con el módulo Contratos, solo clientes)
  * Cuerpo (JSON): { id }   → activa al usuario si estaba inactivo, o lo desactiva si estaba activo.
  */
 
@@ -14,10 +14,14 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 try {
     require_once __DIR__ . '/../conexion.php';
-    $sesion = requerirModulo(MOD_ADMIN);
+    // Administración activa/desactiva a todos; el módulo Contratos solo a los clientes (Contratos → Clientes)
+    $sesion = requerirModulo(MOD_ADMIN, MOD_CONTRATOS);
 
     $in = leerJson();
     [$tipo, $idReg] = parsearIdUsuario(trim((string)($in['id'] ?? '')));
+    if ($tipo !== 'cliente' && !tieneModulo($sesion, MOD_ADMIN)) {
+        responder(403, ['ok' => false, 'error' => 'No tienes acceso a esta sección.']);
+    }
 
     $tabla = $tipo === 'empleado' ? 'empleados' : 'clientes';
     $pk = $tipo === 'empleado' ? 'id_empleado' : 'id_cliente';

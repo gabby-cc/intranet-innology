@@ -30,6 +30,7 @@ const MOD_ADMIN   = 'Administración';   // ver todos los tickets, asignar, cerr
 const MOD_RH      = 'RH';               // módulo de Recursos Humanos
 const MOD_COMERCIAL = 'Comercial';      // panel de Gestión Comercial (clientes, alianzas, reuniones...)
 const MOD_NOTICIAS  = 'Noticias';       // crear, editar, publicar y eliminar las noticias del Inicio (sql/008)
+const MOD_CONTRATOS = 'Contratos';      // crear, enviar y cancelar contratos (los clientes firman los suyos sin este módulo)
 
 // Empresa del personal (empleados). También es la empresa de los tickets internos (sin cliente, ver sql/009).
 const EMPRESA_INNOLOGY = 'Innology Services';

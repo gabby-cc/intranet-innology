@@ -43,8 +43,8 @@ try {
 if (!currentUser || currentUser.estado === 'Inactivo') {
     sessionStorage.removeItem('innology_user');
     sessionStorage.removeItem('innology_auth');
-    // Vino de un enlace a un ticket (correo): después de entrar, se abre ese ticket (lo lee js/login.js)
-    if (/^#ticket=[A-Za-z0-9-]{1,30}$/.test(window.location.hash)) {
+    // Vino de un enlace a un ticket o contrato (correo): después de entrar, se abre (lo lee js/login.js)
+    if (/^#(ticket|contrato)=[A-Za-z0-9-]{1,30}$/.test(window.location.hash)) {
         sessionStorage.setItem('innology_volver', window.location.hash);
     } else {
         alert('⛔ Tu cuenta ha sido desactivada o la sesión expiró.');
@@ -64,6 +64,8 @@ const tieneRH = tieneModulo('RH');                   // módulo de Recursos Huma
 const tieneComercial = currentUser.tipo === 'empleado' && tieneModulo('Comercial');   // panel de Gestión Comercial
 const tieneNoticias = currentUser.tipo === 'empleado' && tieneModulo('Noticias');     // administrar las noticias del Inicio
 const nivelTickets = currentUser.nivel || null;      // 'admin' | 'consultor' | 'cliente' | null (sin acceso a tickets)
+// Contratos: el módulo Contratos los gestiona; cada cliente ve y firma los suyos (php/contratos/ también lo valida)
+const nivelContratos = currentUser.tipo === 'cliente' ? 'cliente' : (tieneModulo('Contratos') ? 'admin' : null);
 // Id del usuario en el directorio de usuarios: "E-12" (empleado) o "C-5" (cliente)
 const miIdDirectorio = (currentUser.tipo === 'cliente' ? 'C-' : 'E-') + currentUser.id;
 console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.rol})`);
@@ -104,6 +106,12 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
 
     const menuTickets = document.querySelector('.menu-item[data-target="view-tickets"]');
     if (menuTickets) menuTickets.style.display = nivelTickets ? 'flex' : 'none';
+
+    const grupoContratos = document.getElementById('grupo-menu-contratos');
+    if (grupoContratos) grupoContratos.style.display = nivelContratos ? '' : 'none';
+    // Módulo Contratos: desplegable con Panel, Todos, Clientes y Nuevo · Cliente: solo "Mis contratos"
+    // (se quita del todo el que no toca, para que el menú activo y los atajos no apunten a uno oculto)
+    document.getElementById(nivelContratos === 'admin' ? 'menu-contratos-cliente' : 'menu-contratos-admin')?.remove();
 
     const userNameEl = document.querySelector('.user-text strong');
     const userRoleEl = document.querySelector('.user-text span');
@@ -156,6 +164,13 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         if (targetId === 'view-noticias' && !tieneNoticias) {
             return;
         }
+        // Contratos: el cliente solo tiene "Mis contratos" y el detalle; el panel, clientes y nuevo son del módulo
+        if ((targetId === 'view-contratos' || targetId === 'view-detalle-contrato') && !nivelContratos) {
+            return;
+        }
+        if (targetId.startsWith('view-contratos-') && nivelContratos !== 'admin') {
+            return;
+        }
 
         menuItems.forEach(i => i.classList.remove('active'));
         views.forEach(v => v.classList.remove('active'));
@@ -181,6 +196,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             if (typeof window.recargarBitacoraCorreos === 'function') window.recargarBitacoraCorreos();
             else window.abrirBitacoraAlCargar = true;   // se abrió (p. ej. por el enlace #bitacora-correos) antes de que cargara
         }
+        if ((targetId === 'view-contratos' || targetId.startsWith('view-contratos-')) && typeof window.alEntrarContratos === 'function') {
+            window.alEntrarContratos(targetId);
+        }
     }
     window.switchView = switchView;
 
@@ -197,7 +215,9 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 switchView(target);
             }
 
-            if (window.innerWidth <= 1024) window.closeMobileMenu();   // mismo corte que css/responsive.css
+            // mismo corte que css/responsive.css. Mientras la página termina de cargar todavía no existe
+            // closeMobileMenu (ni el botón que abre el menú en celular), así que no hay nada que cerrar.
+            if (window.innerWidth <= 1024) window.closeMobileMenu?.();
         });
     });
 
@@ -215,7 +235,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
 
     const hash = window.location.hash.replace('#', '');
     // Las pantallas de detalle/expediente necesitan datos que solo existen al abrirlas desde su lista
-    if (hash && hash !== 'detalle-ticket' && !hash.includes('expediente') && document.getElementById('view-' + hash)) {
+    if (hash && hash !== 'detalle-ticket' && hash !== 'detalle-contrato' && hash !== 'contratos-cliente' && !hash.includes('expediente') && document.getElementById('view-' + hash)) {
         switchView('view-' + hash);
     }
 
@@ -271,6 +291,23 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 if (window.abrirBitacoraAlCargar) bitacora.cargar();
             })
             .catch(error => console.warn('⚠️ Bitácora de correos no cargada:', error));
+    }
+
+    // Contratos: se carga al entrar (al cliente se le marca en el menú cuántos tiene por firmar)
+    let contratosListos = Promise.resolve(null);
+    if (nivelContratos && document.getElementById('view-contratos')) {
+        contratosListos = import('./controllers/ContratosController.js')
+            .then(({ ContratosController }) => {
+                const contratos = new ContratosController({ nivel: nivelContratos, nombre: currentUser.nombre || '' });
+                window.recargarContratos = () => contratos.cargar();
+                window.alEntrarContratos = (vista) => contratos.alEntrar(vista);
+                // Si ya se abrió una pantalla de Contratos (p. ej. por #contratos-nuevo) antes de cargar el módulo
+                const vista = document.querySelector('.view-section.active')?.id || '';
+                if (vista === 'view-contratos' || vista.startsWith('view-contratos-')) contratos.alEntrar(vista);
+                else contratos.cargar();
+                return contratos;
+            })
+            .catch(error => { console.warn('⚠️ Módulo de contratos no cargado:', error); return null; });
     }
 
     if (document.getElementById('view-usuarios') && esAdminTier) {
@@ -1466,6 +1503,14 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             alert(`⛔ El ticket ${folioDelEnlace} no existe o no tienes acceso a él.`);
             if (nivelTickets) switchView('view-tickets');
         }
+    }
+
+    // Enlace directo a un contrato (viene en los correos): intranet.html#contrato=CT-2026-0001
+    const contratoDelEnlace = /^#contrato=([A-Za-z0-9-]{1,30})$/.exec(window.location.hash)?.[1];
+    if (contratoDelEnlace) {
+        const contratos = await contratosListos;
+        if (contratos) await contratos.abrirPorFolio(contratoDelEnlace);
+        else alert(`⛔ El contrato ${contratoDelEnlace} no existe o no tienes acceso a él.`);
     }
 
     // Cambios hechos en las pantallas de RH: se actualiza el inicio

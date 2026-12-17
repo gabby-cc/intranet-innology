@@ -24,6 +24,7 @@ const VISTA_POR_TIPO = [
     'usuario'    => 'view-usuarios',
     'reporte'    => 'view-reportes',
     'noticia'    => 'view-noticias',
+    'contrato'   => 'view-contratos',
 ];
 
 /** Pantalla que corresponde a cada tabla de la bitácora (avisos de movimientos de RH y Comercial). */

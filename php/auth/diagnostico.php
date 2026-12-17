@@ -328,6 +328,47 @@ if (isset($errorConexion)) {
     }
 }
 
+/* ---------- Contratos: tablas, estados, librería FPDI y PDF de contratos anteriores ---------- */
+if (!isset($errorConexion) && isset($conexion)) {
+    try {
+        $faltanCt = tablasFaltantes($conexion, ['contratos', 'estados_contrato', 'documentos', 'firmas', 'historial_contratos']);
+        if ($faltanCt !== []) {
+            anotar('Contratos', 'error', 'Faltan tablas: ' . implode(', ', $faltanCt));
+        } else {
+            $estadosCt = array_column($conexion->query('SELECT nombre FROM estados_contrato')->fetch_all(MYSQLI_ASSOC), 'nombre');
+            $faltanEstadosCt = array_diff(['Borrador', 'Enviado', 'Visto', 'Firmado', 'Cancelado'], $estadosCt);
+            $hayFpdi = is_file(__DIR__ . '/../../vendor/setasign/fpdi/src/Fpdi.php');
+            // PDF registrados que no están en /storage (p. ej. los del sistema anterior que no se han copiado)
+            $sinArchivo = 0;
+            foreach ($conexion->query('SELECT ruta_local FROM documentos')->fetch_all(MYSQLI_ASSOC) as $doc) {
+                $ruta = str_replace('\\', '/', (string)$doc['ruta_local']);
+                $ruta = str_starts_with($ruta, 'contratos/') ? $ruta : 'contratos/' . basename($ruta);
+                if (!is_file(__DIR__ . '/../../storage/' . $ruta)) {
+                    $sinArchivo++;
+                }
+            }
+            // Permisos (sql/028): el módulo Contratos solo para Administrador y Jurídico
+            $rolesCt = array_column($conexion->query(
+                "SELECT r.nombre FROM roles_modulos rm
+                 INNER JOIN roles r ON r.id_rol = rm.id_rol
+                 INNER JOIN modulos m ON m.id_modulo = rm.id_modulo AND m.nombre = 'Contratos'"
+            )->fetch_all(MYSQLI_ASSOC), 'nombre');
+            sort($rolesCt);
+            $permisosCt = $rolesCt === ['Administrador', 'Jurídico'];
+            $bien = $faltanEstadosCt === [] && $hayFpdi && $sinArchivo === 0 && $permisosCt;
+            anotar('Contratos', $faltanEstadosCt !== [] ? 'error' : ($bien ? 'ok' : 'aviso'),
+                ($faltanEstadosCt === [] ? '' : 'Faltan en estados_contrato: ' . implode(', ', $faltanEstadosCt) . '. ')
+                . ($permisosCt ? '' : 'El módulo lo tienen: ' . ($rolesCt === [] ? 'ningún rol' : implode(', ', $rolesCt))
+                    . ' (debe ser solo Administrador y Jurídico: ejecuta sql/028_contratos_juridico.sql). ')
+                . ($hayFpdi ? '' : 'Falta la librería FPDI en vendor/ (súbela o ejecuta "composer install"). ')
+                . ($sinArchivo === 0 ? '' : "{$sinArchivo} PDF de contratos no están en storage/contratos (copia ahí los de uploads/contratos del sistema anterior). ")
+                . ($bien ? 'Tablas, estados, librería y archivos listos.' : ''));
+        }
+    } catch (Throwable $e) {
+        anotar('Contratos', 'error', $e->getMessage());
+    }
+}
+
 
 /* ---------- 10. Probar un inicio de sesión (dice exactamente por qué entra o no) ---------- */
 $pruebaLogin = null;

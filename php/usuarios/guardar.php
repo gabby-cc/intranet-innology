@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * POST /php/usuarios/guardar.php  (solo con el módulo Administración)
+ * POST /php/usuarios/guardar.php  (módulo Administración; con el módulo Contratos, solo clientes)
  *
  * Crea o edita un usuario. Con "id" (E-12 / C-5) edita; sin "id" crea.
  * El tipo decide la tabla y los campos:
@@ -33,7 +33,8 @@ const PERFIL_MAX = 40;
 
 try {
     require_once __DIR__ . '/../conexion.php';
-    $sesion = requerirModulo(MOD_ADMIN);
+    // Administración gestiona a todos; el módulo Contratos solo a los clientes (Contratos → Clientes)
+    $sesion = requerirModulo(MOD_ADMIN, MOD_CONTRATOS);
 
     $in = leerJson();
     $txt = static fn(string $clave): string => trim((string)($in[$clave] ?? ''));
@@ -48,6 +49,9 @@ try {
     $tipo = in_array($txt('tipo'), ['empleado', 'cliente'], true)
         ? $txt('tipo')
         : ($rolNombre === ROL_CLIENTE ? 'cliente' : 'empleado');
+    if ($tipo !== 'cliente' && !tieneModulo($sesion, MOD_ADMIN)) {
+        responder(403, ['ok' => false, 'error' => 'No tienes acceso a esta sección.']);
+    }
 
     $correo = $txt('correo');
     $claveNueva = (string)($in['password'] ?? '');

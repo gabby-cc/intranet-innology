@@ -1,11 +1,13 @@
 {
     "name": "innology/intranet",
-    "description": "Intranet Innology Services. Librerías PHP de terceros (por ahora solo Dompdf, para el historial de tickets en PDF).",
+    "description": "Intranet Innology Services. Librerías PHP de terceros: Dompdf (historial de tickets en PDF) y FPDI + FPDF (hoja de firma de los contratos).",
     "type": "project",
     "license": "proprietary",
     "require": {
         "php": ">=8.2",
-        "dompdf/dompdf": "^3.1"
+        "dompdf/dompdf": "^3.1",
+        "setasign/fpdf": "^1.8",
+        "setasign/fpdi": "^2.6"
     },
     "config": {
         "platform": {

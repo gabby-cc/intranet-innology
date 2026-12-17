@@ -91,6 +91,47 @@
             </ul>
         </div>
 
+        <!-- MENÚ: CONTRATOS (php/contratos/). Módulo Contratos: desplegable con sus 4 submenús · Cliente: "Mis contratos".
+             js/main.js deja solo el que corresponde y oculta la sección a los demás -->
+        <div class="menu-section" id="grupo-menu-contratos" style="display: none;">
+            <div class="menu-title">Contratos</div>
+            <ul class="menu-list" id="menu-contratos-admin">
+                <li class="menu-item-group">
+                    <div class="menu-item toggle-submenu" style="justify-content: space-between;">
+                        <div style="display: flex; align-items: center;">
+                            <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                            Contratos
+                        </div>
+                        <svg class="chevron-icon" viewBox="0 0 24 24" style="width: 16px; height: 16px;"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+                    </div>
+                    <ul class="submenu-list" style="display: none; list-style: none; padding-left: 15px; background: rgba(0,0,0,0.03);">
+                        <li class="menu-item" data-target="view-contratos-panel">
+                            <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+                            Panel de contratos
+                        </li>
+                        <li class="menu-item" data-target="view-contratos">
+                            <svg viewBox="0 0 24 24"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>
+                            Todos los contratos
+                        </li>
+                        <li class="menu-item" data-target="view-contratos-clientes">
+                            <svg viewBox="0 0 24 24"><path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/></svg>
+                            Clientes
+                        </li>
+                        <li class="menu-item" data-target="view-contratos-nuevo">
+                            <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                            Nuevo contrato
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+            <ul class="menu-list" id="menu-contratos-cliente">
+                <li class="menu-item" data-target="view-contratos">
+                    <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    Mis contratos<span class="badge" id="badge-contratos" style="display: none;">0</span>
+                </li>
+            </ul>
+        </div>
+
         <!-- ✅ MENÚ: RECURSOS HUMANOS (Desplegable) -->
         <div class="menu-section">
             
@@ -1635,6 +1676,362 @@
                     <div style="display: flex; gap: 8px;">
                         <button type="button" class="btn-secondary" id="bitacora-anterior" style="width: auto;">‹ Anterior</button>
                         <button type="button" class="btn-secondary" id="bitacora-siguiente" style="width: auto;">Siguiente ›</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTRATOS (php/contratos/, js/controllers/ContratosController.js)
+             Módulo Contratos: todos los contratos, crear, enviar y cancelar · Cliente: los suyos, verlos y firmarlos -->
+        <section id="view-contratos" class="view-section">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px;">
+                <div>
+                    <h1 class="page-title" id="contratos-titulo">Contratos</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;" id="contratos-subtitulo">Contratos de los clientes: crea, envía para firma y da seguimiento.</p>
+                </div>
+                <button class="btn-primary" id="btn-nuevo-contrato" style="width: auto; padding: 10px 20px; display: none; align-items: center; gap: 8px;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="white"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Nuevo contrato
+                </button>
+            </div>
+
+            <div class="tickets-summary-grid">
+                <div class="summary-card"><h2 id="contratos-total">0</h2><p>Contratos</p></div>
+                <div class="summary-card" style="border-top-color: #2563EB;"><h2 id="contratos-pendientes">0</h2><p>Por firmar</p></div>
+                <div class="summary-card" style="border-top-color: #10B981;"><h2 id="contratos-firmados">0</h2><p>Firmados</p></div>
+                <div class="summary-card" style="border-top-color: #DC2626;"><h2 id="contratos-vencidos">0</h2><p>Vencidos sin firmar</p></div>
+            </div>
+
+            <div class="table-container">
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filtro-contratos-texto" class="filter-input" placeholder="Buscar por folio, título o empresa" maxlength="100">
+                    <select id="filtro-contratos-estado" class="filter-select" style="width: 190px;">
+                        <option value="">Todos los estados</option>
+                        <option value="pendientes">Por firmar</option>
+                        <option value="Borrador" data-solo-admin>Borrador</option>
+                        <option value="Enviado">Enviado</option>
+                        <option value="Visto">Visto</option>
+                        <option value="Firmado">Firmado</option>
+                        <option value="Cancelado">Cancelado</option>
+                        <option value="vencidos">Vencidos sin firmar</option>
+                    </select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="tickets-table" style="min-width: 760px;">
+                        <thead><tr><th>Folio</th><th>Contrato</th><th data-solo-admin>Cliente</th><th>Estado</th><th>Fecha límite</th><th>Creado</th></tr></thead>
+                        <tbody id="contratos-tbody"><tr><td colspan="6" style="text-align:center; padding: 30px; color: #9CA3AF;">Cargando…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- CONTRATOS → PANEL (solo el módulo Contratos): resumen, seguimiento por estado, recientes y pendientes -->
+        <section id="view-contratos-panel" class="view-section">
+            <div style="margin-bottom: 25px;">
+                <h1 class="page-title">Panel de contratos</h1>
+                <div class="title-underline"></div>
+                <p style="color: var(--text-light); font-size: 0.95rem;" id="panel-contratos-saludo">Resumen de los contratos de los clientes.</p>
+            </div>
+
+            <div class="tickets-summary-grid">
+                <div class="summary-card" data-ir="view-contratos-clientes" style="cursor: pointer;" title="Ver clientes"><h2 id="panel-ct-clientes">0</h2><p>Clientes</p></div>
+                <div class="summary-card" data-ir="view-contratos" style="cursor: pointer; border-top-color: #374151;" title="Ver todos los contratos"><h2 id="panel-ct-total">0</h2><p>Contratos</p></div>
+                <div class="summary-card" data-ir="view-contratos" data-filtro="pendientes" style="cursor: pointer; border-top-color: #2563EB;" title="Ver los que esperan firma"><h2 id="panel-ct-pendientes">0</h2><p>Por firmar</p></div>
+                <div class="summary-card" data-ir="view-contratos" data-filtro="Firmado" style="cursor: pointer; border-top-color: #10B981;" title="Ver los firmados"><h2 id="panel-ct-firmados">0</h2><p>Firmados</p></div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+                <div style="min-width: 0;">
+                    <div class="card no-hover" style="margin-bottom: 20px; padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Seguimiento de contratos</h3>
+                        <div id="panel-ct-estados"></div>
+                    </div>
+                    <div class="card no-hover" style="padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Contratos recientes</h3>
+                        <div style="overflow-x: auto;">
+                            <table class="tickets-table" style="min-width: 520px;">
+                                <thead><tr><th>Folio</th><th>Cliente</th><th>Fecha</th><th>Estado</th></tr></thead>
+                                <tbody id="panel-ct-recientes"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div style="min-width: 0;">
+                    <div class="card no-hover" style="margin-bottom: 20px; padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Esperando firma</h3>
+                        <ul id="panel-ct-pendientes-lista" style="list-style: none; padding: 0; margin: 0;"></ul>
+                    </div>
+                    <div class="card no-hover" style="padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Clientes recientes</h3>
+                        <ul id="panel-ct-clientes-lista" style="list-style: none; padding: 0; margin: 0 0 12px;"></ul>
+                        <a href="#" data-ir="view-contratos-clientes" style="color: var(--primary-red); font-weight: 600; font-size: 0.9rem;">Ver todos los clientes</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTRATOS → NUEVO CONTRATO (solo el módulo Contratos) -->
+        <section id="view-contratos-nuevo" class="view-section">
+            <div style="margin-bottom: 25px;">
+                <h1 class="page-title">Nuevo contrato</h1>
+                <div class="title-underline"></div>
+                <p style="color: var(--text-light); font-size: 0.95rem;">Se guarda como <strong>Borrador</strong>: el cliente no lo ve hasta que se lo envíes.</p>
+            </div>
+            <div class="card no-hover" style="padding: 25px; max-width: 760px;">
+                <div class="form-group">
+                    <label for="contrato-cliente">Cliente *</label>
+                    <select id="contrato-cliente" class="form-control"></select>
+                    <p style="font-size: 0.78rem; color: #9CA3AF; margin: 4px 0 0;">Clientes activos. El contacto recibe el contrato y lo firma con su usuario de la intranet. ¿No está? Regístralo en <a href="#" data-ir="view-contratos-clientes" style="color: var(--primary-red);">Clientes</a>.</p>
+                </div>
+                <div class="form-group">
+                    <label for="contrato-titulo-input">Título *</label>
+                    <input type="text" id="contrato-titulo-input" class="form-control" maxlength="200" placeholder="Ej. Contrato de servicios de soporte 2027">
+                </div>
+                <div class="form-group">
+                    <label for="contrato-descripcion">Descripción</label>
+                    <textarea id="contrato-descripcion" class="form-control" rows="4" maxlength="5000" placeholder="Opcional: de qué trata, alcance, notas para el cliente"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="contrato-fecha-limite">Fecha límite para firmar *</label>
+                        <input type="date" id="contrato-fecha-limite" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label for="contrato-archivo">Contrato en PDF * <span style="font-weight: normal; color: #9CA3AF;">(máx. 10 MB)</span></label>
+                        <input type="file" id="contrato-archivo" class="form-control" accept="application/pdf,.pdf" style="padding: 6px; background: #FAFAFA;">
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px; flex-wrap: wrap;">
+                    <button class="btn-secondary" id="btn-cancelar-nuevo-contrato" style="width: auto;">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-contrato">Guardar borrador</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTRATOS → CLIENTES (solo el módulo Contratos). Misma tabla `clientes` que Gestión de Usuarios:
+             guardar y activar/desactivar usan php/usuarios/guardar.php y estado.php -->
+        <section id="view-contratos-clientes" class="view-section">
+            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 25px;">
+                <div>
+                    <h1 class="page-title">Clientes</h1>
+                    <div class="title-underline"></div>
+                    <p style="color: var(--text-light); font-size: 0.95rem;">Clientes registrados y sus contratos. Son los mismos usuarios cliente de Gestión de Usuarios.</p>
+                </div>
+                <button class="btn-primary" id="btn-nuevo-cliente-ct" style="width: auto; padding: 10px 20px; display: flex; align-items: center; gap: 8px;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="white"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>Nuevo cliente
+                </button>
+            </div>
+            <div class="table-container">
+                <div class="table-filters" style="flex-wrap: wrap;">
+                    <input type="text" id="filtro-clientes-ct-texto" class="filter-input" placeholder="Buscar por empresa, contacto o correo" maxlength="100">
+                    <select id="filtro-clientes-ct-estado" class="filter-select" style="width: 170px;">
+                        <option value="">Todos</option>
+                        <option value="activos">Activos</option>
+                        <option value="inactivos">Inactivos</option>
+                    </select>
+                    <button type="button" class="btn-secondary btn-limpiar-tabla">Limpiar</button>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table class="tickets-table" style="min-width: 860px;">
+                        <thead><tr><th>Empresa</th><th>Contacto</th><th>Correo</th><th>Teléfono</th><th>Contratos</th><th>Estado</th><th style="text-align: right;">Acciones</th></tr></thead>
+                        <tbody id="clientes-ct-tbody"><tr><td colspan="7" style="text-align:center; padding: 30px; color: #9CA3AF;">Cargando…</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTRATOS → DETALLE DEL CLIENTE -->
+        <section id="view-contratos-cliente" class="view-section">
+            <div style="margin-bottom: 20px;">
+                <button data-ir="view-contratos-clientes" style="background: none; border: none; color: var(--primary-red); font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 0; margin-bottom: 15px;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+                    Volver a Clientes
+                </button>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px;">
+                <div>
+                    <h1 class="page-title" id="cc-empresa">-</h1>
+                    <div style="display: flex; gap: 10px; margin-top: 10px;"><span class="badge-status" id="cc-estado">-</span></div>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                    <button class="btn-primary" style="width: auto;" id="btn-cc-nuevo-contrato">Nuevo contrato</button>
+                    <button class="btn-secondary" style="width: auto;" id="btn-cc-editar">Editar</button>
+                    <button class="btn-secondary" style="width: auto;" id="btn-cc-estatus">Desactivar</button>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+                <div class="card no-hover" style="padding: 20px; min-width: 0;">
+                    <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Contratos del cliente</h3>
+                    <div style="overflow-x: auto;">
+                        <table class="tickets-table" style="min-width: 520px;">
+                            <thead><tr><th>Folio</th><th>Contrato</th><th>Fecha</th><th>Estado</th></tr></thead>
+                            <tbody id="cc-contratos"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card no-hover" style="padding: 20px; min-width: 0;">
+                    <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Información</h3>
+                    <div id="cc-info" style="display: grid; gap: 10px; font-size: 0.9rem;"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Nuevo / editar cliente (Contratos → Clientes) -->
+        <div class="modal-overlay" id="cliente-ct-modal">
+            <div class="modal-content" style="max-width: 600px; max-height: 92vh; display: flex; flex-direction: column;">
+                <div class="modal-header">
+                    <h2 id="cliente-ct-modal-titulo">Nuevo cliente</h2>
+                    <button class="modal-close" id="btn-cerrar-cliente-ct">✕</button>
+                </div>
+                <div class="modal-body" style="overflow-y: auto;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="cliente-ct-empresa">Empresa *</label>
+                            <input type="text" id="cliente-ct-empresa" class="form-control" maxlength="150">
+                        </div>
+                        <div class="form-group">
+                            <label for="cliente-ct-contacto">Contacto (quien firma) *</label>
+                            <input type="text" id="cliente-ct-contacto" class="form-control" maxlength="150">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="cliente-ct-correo">Correo *</label>
+                            <input type="email" id="cliente-ct-correo" class="form-control" maxlength="150" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label for="cliente-ct-telefono">Teléfono</label>
+                            <input type="tel" id="cliente-ct-telefono" class="form-control" maxlength="20">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="cliente-ct-password" id="cliente-ct-password-label">Contraseña * <span style="font-weight: normal; color: #9CA3AF;">(mínimo 8 caracteres)</span></label>
+                        <input type="password" id="cliente-ct-password" class="form-control" autocomplete="new-password">
+                    </div>
+                    <div class="form-group">
+                        <label for="cliente-ct-direccion">Dirección</label>
+                        <textarea id="cliente-ct-direccion" class="form-control" rows="2" maxlength="1000"></textarea>
+                    </div>
+                    <p style="font-size: 0.8rem; color: #6B7280; margin: 0;">Con este correo y contraseña el cliente entra a la intranet para ver y firmar sus contratos (y levantar tickets).</p>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn-secondary" id="btn-cancelar-cliente-ct">Cancelar</button>
+                    <button class="btn-primary" style="width: auto;" id="btn-guardar-cliente-ct">Guardar</button>
+                </div>
+            </div>
+        </div>
+
+        <section id="view-detalle-contrato" class="view-section">
+            <div style="margin-bottom: 20px;">
+                <button id="btn-volver-contratos" style="background: none; border: none; color: var(--primary-red); font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 0; margin-bottom: 15px;">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+                    <span id="btn-volver-contratos-texto">Volver a Contratos</span>
+                </button>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px;">
+                <div>
+                    <span style="color: #6B7280; font-size: 0.9rem; font-weight: 600;">Folio: <span id="dc-folio">-</span></span>
+                    <h1 class="page-title" id="dc-titulo" style="margin-top: 5px;">-</h1>
+                    <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                        <span class="badge-status" id="dc-estado">-</span>
+                        <span class="badge-status" id="dc-vencido" style="background: #FEE2E2; color: #B91C1C; display: none;">Fecha límite vencida</span>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                    <button class="btn-primary" style="width: auto; display: none;" id="btn-firmar-contrato">Firmar contrato</button>
+                    <button class="btn-primary" style="width: auto; display: none;" id="btn-enviar-contrato">Enviar al cliente</button>
+                    <button class="btn-secondary" style="width: auto; display: none;" id="btn-reenviar-contrato">Reenviar correo</button>
+                    <button class="btn-secondary" style="width: auto; display: none; color: #B91C1C;" id="btn-cancelar-contrato">Cancelar contrato</button>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+                <div style="min-width: 0;">
+                    <div class="card" style="margin-bottom: 20px; padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Detalle del contrato</h3>
+                        <p style="font-size: 0.95rem; color: #374151; margin-bottom: 15px; white-space: pre-wrap;" id="dc-descripcion"></p>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 0.9rem;">
+                            <div><span style="color: #6B7280;">Creado:</span> <strong id="dc-creado">-</strong></div>
+                            <div><span style="color: #6B7280;">Fecha límite:</span> <strong id="dc-limite">-</strong></div>
+                            <div><span style="color: #6B7280;">Firmado:</span> <strong id="dc-firmado">-</strong></div>
+                            <div data-solo-admin><span style="color: #6B7280;">Creado por:</span> <strong id="dc-creado-por">-</strong></div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom: 20px; padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Documento</h3>
+                        <ul id="dc-documentos" style="list-style: none; padding: 0; margin: 0 0 15px 0;"></ul>
+                        <iframe id="dc-visor" title="Vista previa del contrato" style="width: 100%; height: 520px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F9FAFB; display: none;"></iframe>
+                    </div>
+
+                    <div class="card" id="dc-card-firma" style="margin-bottom: 20px; padding: 20px; display: none;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Firma electrónica</h3>
+                        <p style="font-size: 0.9rem; color: #374151; margin: 0 0 10px;" id="dc-firma-texto"></p>
+                        <img id="dc-firma-imagen" alt="Firma del cliente" style="max-width: 320px; width: 100%; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px; background: #FFFFFF; display: none;">
+                    </div>
+                </div>
+
+                <div style="min-width: 0;">
+                    <div class="card" style="margin-bottom: 20px; padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Cliente</h3>
+                        <p style="font-size: 0.95rem; margin: 0 0 4px;"><strong id="dc-empresa">-</strong></p>
+                        <p style="font-size: 0.9rem; margin: 0 0 4px; color: #374151;" id="dc-contacto">-</p>
+                        <p style="font-size: 0.85rem; margin: 0 0 4px; color: #6B7280; word-break: break-all;" id="dc-correo">-</p>
+                        <p style="font-size: 0.85rem; margin: 0; color: #6B7280;" id="dc-telefono"></p>
+                    </div>
+                    <div class="card no-hover" style="padding: 20px;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Historial</h3>
+                        <ul style="list-style: none; padding: 0; margin: 0; font-size: 0.85rem; color: #4B5563;" id="dc-historial"></ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Firmar (solo el cliente) -->
+            <div class="modal-overlay" id="firma-modal">
+                <div class="modal-content" style="max-width: 640px; max-height: 94vh; display: flex; flex-direction: column;">
+                    <div class="modal-header">
+                        <h2>Firmar contrato <span id="firma-folio"></span></h2>
+                        <button class="modal-close" id="btn-cerrar-firma">✕</button>
+                    </div>
+                    <div class="modal-body" style="overflow-y: auto;">
+                        <p style="font-size: 0.9rem; color: #374151; margin: 0 0 12px;">Dibuja tu firma dentro del recuadro con el mouse o con el dedo.</p>
+                        <canvas id="firma-canvas" style="width: 100%; height: 200px; border: 2px dashed #D1D5DB; border-radius: 8px; background: #FFFFFF; touch-action: none; cursor: crosshair; display: block;"></canvas>
+                        <div style="display: flex; justify-content: flex-end; margin: 8px 0 14px;">
+                            <button type="button" class="btn-secondary" id="btn-limpiar-firma" style="width: auto; padding: 6px 14px;">Borrar y volver a firmar</button>
+                        </div>
+                        <label style="display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; color: #374151; cursor: pointer;">
+                            <input type="checkbox" id="firma-acepto" style="margin-top: 3px;">
+                            <span>Leí, comprendo y acepto el contenido de este contrato. Entiendo que esta firma electrónica tiene el mismo efecto que mi firma autógrafa.</span>
+                        </label>
+                        <p style="font-size: 0.78rem; color: #9CA3AF; margin: 12px 0 0;">Se guardarán la fecha, la hora y la dirección IP desde la que firmas, y se agregará una hoja de firma al PDF.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn-secondary" id="btn-cancelar-firma">Cancelar</button>
+                        <button class="btn-primary" style="width: auto;" id="btn-confirmar-firma">Firmar contrato</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cancelar contrato (solo el módulo Contratos) -->
+            <div class="modal-overlay" id="cancelar-contrato-modal">
+                <div class="modal-content" style="max-width: 460px;">
+                    <div class="modal-header">
+                        <h2>Cancelar contrato</h2>
+                        <button class="modal-close" id="btn-cerrar-cancelar-contrato">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        <p style="font-size: 0.9rem; color: #374151; margin: 0 0 12px;">El contrato quedará <strong>Cancelado</strong> y ya no se podrá firmar. Esta acción no se puede deshacer.</p>
+                        <div class="form-group">
+                            <label for="cancelar-contrato-motivo">Motivo (opcional)</label>
+                            <textarea id="cancelar-contrato-motivo" class="form-control" rows="3" maxlength="500" placeholder="Ej. Se cambiaron las condiciones; se enviará un contrato nuevo"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn-secondary" id="btn-volver-cancelar-contrato">No cancelar</button>
+                        <button class="btn-primary" style="width: auto; background: #B91C1C;" id="btn-confirmar-cancelar-contrato">Cancelar contrato</button>
                     </div>
                 </div>
             </div>
