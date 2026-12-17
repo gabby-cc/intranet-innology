@@ -85,7 +85,7 @@ function direccionEmpresa(mysqli $c): ?string
     return $dir !== '' ? $dir : null;
 }
 
-/** Guarda el correo de una persona/empresa si el formulario lo trae (trainees, pjcf, carteras). */
+/** Guarda el correo de una persona/empresa si el formulario lo trae (carteras de Comercial). */
 function guardarCorreoContacto(mysqli $c, string $tabla, string $pk, string $columna, int $id, array $in): void
 {
     if (!array_key_exists($columna, $in)) {
@@ -137,14 +137,13 @@ function ultimoEnviado(mysqli $c, string $origen, int $id, ?string $correo = nul
 function datosDeCita(mysqli $c, string $origen, int $id): ?array
 {
     $sql = $origen === 'entrevista'
-        ? "SELECT COALESCE(CONCAT(t.nombre, ' ', t.apellidos), CONCAT(j.nombre, ' ', j.apellidos)) AS nombre,
-                  COALESCE(a.correo_invitado, t.correo, j.correo) AS correo,
+        ? "SELECT CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno) AS nombre,
+                  COALESCE(a.correo_invitado, p.correo) AS correo,
                   CONCAT('Entrevista (filtro ', a.numero_filtro, ')') AS motivo, a.fecha_entrevista AS fecha,
                   TIME_FORMAT(a.hora_entrevista, '%H:%i') AS hora, NULL AS hora_fin, a.modalidad, a.liga_sesion AS enlace,
                   a.ubicacion, a.indicaciones, a.estatus, e.nombre AS e_nombre, e.apellido_paterno AS e_paterno, e.apellido_materno AS e_materno
-           FROM agenda_entrevistas a
-           LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
-           LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+           FROM entrevistas_personal a
+           INNER JOIN personal p ON p.id_personal = a.id_personal
            INNER JOIN empleados e ON e.id_empleado = a.id_usuario_responsable
            WHERE a.id_agenda = ?"
         : "SELECT COALESCE(r.nombre_invitado, cl.contacto_nombre, al.contacto_nombre, cl.empresa, al.empresa) AS nombre,

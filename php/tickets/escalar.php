@@ -57,7 +57,7 @@ try {
 
         registrarHistorial($conexion, $idTicket, $sesion, 'escalamiento', null, null, $motivo);
         if ($consultor !== null) {
-            aplicarAsignacion($conexion, $sesion, $ticket, $idConsultor, $nombreNuevo, $motivo, true);
+            $idAsignacion = aplicarAsignacion($conexion, $sesion, $ticket, $idConsultor, $nombreNuevo, $motivo, true);
         } else {
             tocarTicket($conexion, $idTicket);
         }
@@ -83,7 +83,7 @@ try {
     // Se responde primero y el correo al consultor nuevo sale después (Gmail puede tardar unos segundos)
     responderYSeguir(200, ['ok' => true, 'data' => detalleTicket($conexion, $sesion, $actualizado)]);
     try {
-        correoTicketAsignado($conexion, $actualizado, $consultor, ($ticket['idResponsable'] ?? null) !== null, true, destinoDeSesion($sesion));
+        correoTicketAsignado($conexion, $actualizado, $consultor, $idAsignacion, ($ticket['idResponsable'] ?? null) !== null, true, destinoDeSesion($sesion));
     } catch (Throwable $e) {
         error_log('[Innology] Correo de ticket escalado: ' . $e->getMessage());
     }

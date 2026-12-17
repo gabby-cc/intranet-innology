@@ -20,6 +20,21 @@ require_once __DIR__ . '/../rh/_storage.php';   // guardar y leer archivos adjun
 // Texto que se guarda cuando alguien registra horas sin escribir una nota
 const NOTA_HORAS_VACIA = 'Registro de horas';
 
+// Los dos tipos de ticket (sql/026). Cada uno pide sus propios datos (ver crear.php).
+const TIPO_TICKET_TECNICO = 'Técnico';
+const TIPO_TICKET_FUNCIONAL = 'Funcional';
+// Ticket técnico: en qué ambiente ocurre y qué tipo de falla es
+const AMBIENTES_TICKET = ['Producción', 'Pruebas'];
+const TIPOS_FALLA_TICKET = [
+    'Error o mensaje en pantalla',
+    'El sistema no carga o no responde',
+    'Lentitud',
+    'Acceso, usuario o contraseña',
+    'Datos incorrectos o faltantes',
+    'Integración o interfaz entre sistemas',
+    'Otra',
+];
+
 /** Estado de la base → texto en pantalla. Los estados finales (es_final = 1) se muestran como "Resuelto". */
 function estadoEnPantalla(string $nombre, bool $esFinal): string
 {
@@ -53,6 +68,11 @@ function ticketParaFrontend(array $f): array
         'sistema'            => (string)($f['sistema'] ?? ''),
         'ambiente'           => (string)($f['ambiente'] ?? ''),
         'modulo'             => (string)($f['modulo'] ?? ''),
+        // Técnico: tipo de falla y mensaje de error · Funcional: funcionalidad y resultado esperado (sql/026)
+        'tipoFalla'          => (string)($f['tipo_falla'] ?? ''),
+        'mensajeError'       => (string)($f['mensaje_error'] ?? ''),
+        'funcionalidad'      => (string)($f['funcionalidad'] ?? ''),
+        'resultadoEsperado'  => (string)($f['resultado_esperado'] ?? ''),
         // Quien pidió el ticket (sql/009); los tickets anteriores no lo tienen y muestran al contacto del cliente
         'solicitante'        => trim((string)($f['solicitante_nombre'] ?? '')) !== '' ? (string)$f['solicitante_nombre'] : (string)($f['nombre_contacto'] ?? ''),
         // Ticket interno (sin cliente, sql/009): la empresa es Innology
@@ -128,7 +148,8 @@ function consultarTickets(mysqli $c, array $usuario, ?int $idTicket = null): arr
 
     // LEFT JOIN con clientes: los tickets internos (sql/009) no tienen cliente
     $sql = 'SELECT t.id_ticket, t.folio, t.titulo, t.descripcion_breve AS descripcion, t.sistema, t.ambiente,
-                   t.modulo_afectado AS modulo, t.fecha_creacion, t.fecha_actualizacion, t.fecha_cierre,
+                   t.modulo_afectado AS modulo, t.tipo_falla, t.mensaje_error, t.funcionalidad, t.resultado_esperado,
+                   t.fecha_creacion, t.fecha_actualizacion, t.fecha_cierre,
                    e.nombre AS estado, e.es_final, p.nombre AS prioridad, tt.nombre AS tipo, pa.nombre AS pais,
                    c.nombre_empresa, c.nombre_contacto, t.solicitante_nombre,
                    emp.id_empleado AS id_responsable, emp.nombre AS cons_nombre,
@@ -264,11 +285,12 @@ function consultorParaTicket(mysqli $c, int $idConsultor): array
  * Pasa el ticket a $idConsultor. Se llama DENTRO de la transacción de quien la usa (asignar.php / escalar.php).
  * Guarda la fecha y hora de asignación y reinicia el conteo de recordatorios: desde aquí, los avisos
  * del ticket son solo para el consultor nuevo (todos salen de tickets.id_consultor_actual).
+ * Devuelve el id de la fila nueva de asignaciones_ticket.
  */
 function aplicarAsignacion(
     mysqli $c, array $sesion, array $ticket, int $idConsultor, string $nombreNuevo,
     ?string $observaciones, bool $porEscalamiento = false
-): void {
+): int {
     $idTicket = (int)$ticket['idTicket'];
     $st = $c->prepare(
         'UPDATE tickets SET id_consultor_actual = ?, fecha_asignacion = NOW(), recordatorios_enviados = 0,
@@ -285,6 +307,7 @@ function aplicarAsignacion(
     );
     $st->bind_param('iiis', $idTicket, $idConsultor, $idAsignador, $observaciones);
     $st->execute();
+    $idAsignacion = (int)$c->insert_id;
 
     // Un ticket recién abierto pasa a "Asignado"; si ya estaba en trabajo, conserva su estado
     if ($ticket['estadoBD'] === 'Abierto') {
@@ -298,6 +321,7 @@ function aplicarAsignacion(
         $texto = $anterior === null ? "Ticket asignado a {$nombreNuevo}" : "Ticket reasignado de {$anterior} a {$nombreNuevo}";
     }
     registrarHistorial($c, $idTicket, $sesion, $anterior === null ? 'asignacion' : 'reasignacion', $anterior, $nombreNuevo, $texto);
+    return $idAsignacion;
 }
 
 /** Avisos de la campana después de aplicarAsignacion(): al consultor nuevo, al anterior (si había) y al cliente. */

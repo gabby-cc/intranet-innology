@@ -116,7 +116,7 @@ export class EntrevistaController {
         this.pintar();
     }
 
-    /* ---------- Expedientes (los llaman TraineeController y JcfController) ---------- */
+    /* ---------- Expediente de Personal (lo llama PersonalController) ---------- */
     mostrarEnExpediente(tipo, id) {
         this.expedienteActual = { tipo, id: Number(id) };
         this.pintarExpediente();

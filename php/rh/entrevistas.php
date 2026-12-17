@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 require_once __DIR__ . '/../_invitaciones.php';     // correo al candidato
+require_once __DIR__ . '/_personal.php';            // Personal de RH (sql/022)
 
 const ESTATUS_VALIDOS = ['Programada', 'Realizada', 'Cancelada', 'No asistio'];
 
@@ -67,7 +68,7 @@ function responsableDe(mysqli $c, array $in, int $siNo): int
 
 function existeEntrevista(mysqli $c, int $id): bool
 {
-    $st = $c->prepare('SELECT 1 FROM agenda_entrevistas WHERE id_agenda = ?');
+    $st = $c->prepare('SELECT 1 FROM entrevistas_personal WHERE id_agenda = ?');
     $st->bind_param('i', $id);
     $st->execute();
     return $st->get_result()->num_rows > 0;
@@ -82,11 +83,10 @@ function avisarEntrevista(mysqli $c, int $id, string $titulo, string $detalle = 
     try {
         $st = $c->prepare(
             "SELECT a.fecha_entrevista AS fecha, TIME_FORMAT(a.hora_entrevista, '%H:%i') AS hora, a.modalidad, a.numero_filtro,
-                    IF(a.id_trainee IS NOT NULL, 'Trainee', 'JCF') AS tipo,
-                    COALESCE(CONCAT(t.nombre, ' ', t.apellidos), CONCAT(j.nombre, ' ', j.apellidos), 'un candidato') AS candidato
-             FROM agenda_entrevistas a
-             LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
-             LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+                    ct.nombre AS tipo, COALESCE(" . sqlNombrePersonal() . ", 'un candidato') AS candidato
+             FROM entrevistas_personal a
+             INNER JOIN personal p ON p.id_personal = a.id_personal
+             INNER JOIN cat_tipos_personal ct ON ct.id_tipo_personal = p.id_tipo_personal
              WHERE a.id_agenda = ?"
         );
         $st->bind_param('i', $id);
@@ -115,14 +115,14 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
         $u = usuarioActual();
         $idUsuario = $u !== null ? (int)$u['id'] : null;   // quién hizo el cambio
         $st = $c->prepare("INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES ('agenda_entrevistas', ?, ?, ?, ?)");
+                           VALUES ('entrevistas_personal', ?, ?, ?, ?)");
         $st->bind_param('issi', $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
     }
     // Todo movimiento de RH le llega también a Administración (php/_notificaciones.php)
-    avisarMovimientoBitacora($c, 'RH', 'agenda_entrevistas', $descripcion);
+    avisarMovimientoBitacora($c, 'RH', 'entrevistas_personal', $descripcion);
 }
 
 try {
@@ -148,12 +148,10 @@ try {
         $envios = ultimosEnvios($conexion, 'entrevista');
         $res = $conexion->query(
             "SELECT a.id_agenda AS id,
-                    CASE WHEN a.id_trainee IS NOT NULL THEN 'Trainee' ELSE 'JCF' END AS tipo,
-                    COALESCE(a.id_trainee, a.id_pjcf) AS candidato_id,
-                    CASE WHEN a.id_trainee IS NOT NULL
-                         THEN CONCAT(t.nombre, ' ', t.apellidos)
-                         ELSE CONCAT(j.nombre, ' ', j.apellidos) END AS candidato_nombre,
-                    COALESCE(t.activo, j.activo, 1) AS candidato_activo,
+                    ct.nombre AS tipo,
+                    a.id_personal AS candidato_id,
+                    " . sqlNombrePersonal() . " AS candidato_nombre,
+                    p.activo AS candidato_activo,
                     a.numero_filtro AS filtro,
                     a.fecha_entrevista AS fecha,
                     TIME_FORMAT(a.hora_entrevista, '%H:%i') AS hora,
@@ -164,9 +162,9 @@ try {
                     a.correo_invitado, a.ubicacion, a.indicaciones,
                     a.id_usuario_responsable AS responsable_id,
                     CONCAT(e.nombre, ' ', e.apellido_paterno) AS responsable
-             FROM agenda_entrevistas a
-             LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
-             LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+             FROM entrevistas_personal a
+             INNER JOIN personal p ON p.id_personal = a.id_personal
+             INNER JOIN cat_tipos_personal ct ON ct.id_tipo_personal = p.id_tipo_personal
              LEFT JOIN empleados e ON e.id_empleado = a.id_usuario_responsable
              ORDER BY a.fecha_entrevista, a.hora_entrevista"
         );
@@ -202,40 +200,30 @@ try {
                 throw new InvalidArgumentException('Selecciona un candidato registrado.');
             }
 
-            // Verifica que el candidato exista y calcula el número de filtro (1er, 2do, ...)
-            if ($tipo === 'Trainee') {
-                $st = $conexion->prepare('SELECT 1 FROM trainees WHERE id_trainee = ?');
-                $cuenta = $conexion->prepare('SELECT COALESCE(MAX(numero_filtro), 0) + 1 FROM agenda_entrevistas WHERE id_trainee = ?');
-            } else {
-                $st = $conexion->prepare('SELECT 1 FROM pjcf WHERE id_pjcf = ?');
-                $cuenta = $conexion->prepare('SELECT COALESCE(MAX(numero_filtro), 0) + 1 FROM agenda_entrevistas WHERE id_pjcf = ?');
-            }
-            $st->bind_param('i', $candidatoId);
-            $st->execute();
-            if ($st->get_result()->num_rows === 0) {
+            // Verifica que el candidato exista (y sea de ese tipo) y calcula el número de filtro (1er, 2do, ...)
+            if (!existePersonal($conexion, $candidatoId, tipoPersonalDe($tipo))) {
                 throw new InvalidArgumentException('El candidato seleccionado no existe.');
             }
+            $cuenta = $conexion->prepare('SELECT COALESCE(MAX(numero_filtro), 0) + 1 FROM entrevistas_personal WHERE id_personal = ?');
             $cuenta->bind_param('i', $candidatoId);
             $cuenta->execute();
             $numeroFiltro = (int)$cuenta->get_result()->fetch_row()[0];
 
             $d = limpiarDatos($in);
-            $idTrainee = $tipo === 'Trainee' ? $candidatoId : null;
-            $idPjcf    = $tipo === 'JCF' ? $candidatoId : null;
             $usuario   = (int)$sesion['id'];
             $inv = invitacionDe($conexion, $in, $d);
             $responsable = responsableDe($conexion, $in, $usuario);
 
             $st = $conexion->prepare(
-                'INSERT INTO agenda_entrevistas
-                    (id_trainee, id_pjcf, numero_filtro, fecha_entrevista, hora_entrevista,
+                'INSERT INTO entrevistas_personal
+                    (id_personal, numero_filtro, fecha_entrevista, hora_entrevista,
                      modalidad, liga_sesion, estatus, observaciones, id_usuario_responsable,
                      correo_invitado, ubicacion, indicaciones)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->bind_param(
-                'iiissssssisss',
-                $idTrainee, $idPjcf, $numeroFiltro, $d['fecha'], $d['hora'],
+                'iissssssisss',
+                $candidatoId, $numeroFiltro, $d['fecha'], $d['hora'],
                 $d['modalidad'], $d['enlace'], $d['estatus'], $d['observaciones'], $responsable,
                 $inv['correo_invitado'], $inv['ubicacion'], $inv['indicaciones']
             );
@@ -254,13 +242,13 @@ try {
             }
             $d = limpiarDatos($in);
             $inv = invitacionDe($conexion, $in, $d);
-            $antes = $conexion->prepare("SELECT id_usuario_responsable, fecha_entrevista, TIME_FORMAT(hora_entrevista, '%H:%i') AS hora, estatus FROM agenda_entrevistas WHERE id_agenda = ?");
+            $antes = $conexion->prepare("SELECT id_usuario_responsable, fecha_entrevista, TIME_FORMAT(hora_entrevista, '%H:%i') AS hora, estatus FROM entrevistas_personal WHERE id_agenda = ?");
             $antes->bind_param('i', $id);
             $antes->execute();
             $previa = $antes->get_result()->fetch_assoc();
             $responsable = responsableDe($conexion, $in, (int)$previa['id_usuario_responsable']);
             $st = $conexion->prepare(
-                'UPDATE agenda_entrevistas
+                'UPDATE entrevistas_personal
                  SET fecha_entrevista = ?, hora_entrevista = ?, modalidad = ?,
                      liga_sesion = ?, estatus = ?, observaciones = ?,
                      correo_invitado = ?, ubicacion = ?, indicaciones = ?, id_usuario_responsable = ?
@@ -301,7 +289,7 @@ try {
             if (!existeEntrevista($conexion, $id)) {
                 responder(404, ['ok' => false, 'error' => 'La entrevista no existe.']);
             }
-            $st = $conexion->prepare('UPDATE agenda_entrevistas SET estatus = ? WHERE id_agenda = ?');
+            $st = $conexion->prepare('UPDATE entrevistas_personal SET estatus = ? WHERE id_agenda = ?');
             $st->bind_param('si', $estatus, $id);
             $st->execute();
             $etiqueta = ['Realizada' => 'Entrevista realizada', 'Cancelada' => 'Entrevista cancelada', 'No asistio' => 'El candidato no asistió'][$estatus] ?? 'Entrevista actualizada';

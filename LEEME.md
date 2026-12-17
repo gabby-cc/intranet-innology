@@ -26,6 +26,14 @@
    - `sql/017_correos_externos_reuniones.sql` → **obligatorio** para el calendario: invitar por correo a quien no tiene usuario.
    - `sql/018_asignacion_tickets.sql` → **obligatorio** para Tickets: fecha de asignación y conteo de recordatorios de cada ticket.
    - `sql/019_recordatorios_tickets.sql` → horario de los recordatorios de tickets en `configuracion` (sin ella se usan los valores de omisión).
+   - `sql/020_bitacora_correos_tickets.sql` → bitácora de los correos de tickets (auditoría y evitar correos repetidos).
+   - `sql/021_comentarios_permanentes.sql` → los comentarios de tickets no se pueden editar ni eliminar.
+   - `sql/022_personal.sql`, luego `sql/023_migrar_personal.sql`, `sql/024_jcf_liberacion.sql` y luego `sql/025_personal_interno_externo.sql` → **obligatorios**
+     para RH: crean "Personal", copian ahí los trainees, los JCF y sus horas, asistencias, entrevistas y documentos, y
+     calculan la liberación de los JCF (ver «Personal de RH» abajo).
+   - `sql/026_tickets_tecnico_funcional.sql` → **obligatorio**: tipos de ticket Técnico y Funcional con sus campos.
+   - `sql/027_huellas_pdf_tickets.sql` → **obligatorio** para el historial en PDF: tabla `huellas_pdf_tickets` (huellas SHA-256).
+   - Todos se pueden volver a ejecutar sin dañar nada: no borran ni sobrescriben datos.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
    correo existe, en qué formato está guardada la contraseña, si el estatus permite entrar y si su rol tiene módulos. Con `APP_DEBUG = true`,
@@ -81,7 +89,59 @@ ticket y empiezan de cero con el consultor nuevo al reasignarlo. Si el correo fa
     /TR "C:\xampp\php\php.exe C:\xampp\htdocs\intranet-innology\php\cron\recordatorios_tickets.php"
   ```
   MySQL debe estar encendido. Para revisar sin enviar nada: `C:\xampp\php\php.exe php\cron\recordatorios_tickets.php --simular`.
-  Desde el navegador no se puede abrir (responde 403).
+  Desde el navegador responde 403, salvo con el token secreto (ver abajo).
+- **En Hostinger** (hPanel → **Avanzado → Cron Jobs**): elige «Personalizado» o «PHP», frecuencia **cada 15 minutos**
+  (`*/15 * * * *`) y como comando `php` seguido de la ruta del archivo dentro de tu cuenta. La ruta **no se inventa**: cópiala
+  del **Administrador de archivos** (abre `public_html`, entra a la carpeta donde subiste la intranet, luego `php/cron`, y usa la
+  ruta completa que muestra hPanel para `recordatorios_tickets.php`). El comando queda así:
+  ```
+  php <ruta-que-muestra-hPanel>/php/cron/recordatorios_tickets.php
+  ```
+  Si hPanel solo pide la ruta del archivo PHP (sin `php` delante), pon únicamente la ruta. Para probarlo: en el mismo panel, crea
+  primero el cron con `--simular` al final, espera a que corra y revisa la salida («Ver salida» / correo de cron): debe decir
+  «… ticket(s) con recordatorio pendiente (simulación, no se envió nada)». Si dice eso, quita `--simular`. Después confirma en
+  `bitacora_correos_tickets` que aparecen las filas `recordatorio` con estado `exitoso`.
+- **Por web con token secreto** (solo si el servidor no permite cron por consola): en `php/correo_config.php` pon
+  `'cron_token' => '…'` (mínimo 32 caracteres; se genera con `php -r "echo bin2hex(random_bytes(32));"`) y llama
+  `https://tu-dominio/…/php/cron/recordatorios_tickets.php` con la cabecera `X-Cron-Token: <token>` (o `?token=<token>`).
+  Sin token configurado, o con uno equivocado, responde 403. La consola es preferible: el token en la URL puede quedar en los logs.
+
+**Historial del ticket en PDF con huella SHA-256** (`php/tickets/historial_pdf.php`, `sql/027`): en el detalle del ticket,
+**«Descargar historial (PDF)»** (cualquiera que pueda ver el ticket) y **«Enviar historial por correo»** (Administración y el
+consultor asignado; se elige Administración, el cliente o el consultor). El PDF lleva folio, cliente, tipo, prioridad, estado,
+consultor, descripción y campos del tipo, todos los comentarios con autor y fecha/hora, asignaciones y reasignaciones (con
+escalamientos), historial de cambios (creación, cambios de estado, soluciones…) y las horas registradas; al pie, la fecha y hora
+de generación (America/Mexico_City), quién lo generó y la huella SHA-256. El cliente recibe la versión **sin notas internas** ni
+observaciones de asignación, y las horas solo cuando el ticket ya está cerrado (igual que en la pantalla).
+
+- **Cómo funciona la huella (dos pasadas):** se genera el PDF sin huella y se calcula su SHA-256 (`hash_contenido`); ese valor se
+  imprime al pie y el PDF se genera de nuevo. El SHA-256 de ese archivo final (`hash_sha256`) se guarda y es lo que se descarga o
+  se adjunta, sin tocarlo después. Cada PDF deja una fila en `huellas_pdf_tickets`: ticket, ambos hashes, nombre, tamaño, fecha,
+  quién lo generó, a quién se envió (`destinatario_tipo`, `destinatarios`) y el resultado (`estado_envio`).
+- **Verificar un PDF:** en Windows `certutil -hashfile archivo.pdf SHA256` (o `Get-FileHash archivo.pdf`), y buscar ese valor:
+  `SELECT * FROM huellas_pdf_tickets WHERE hash_sha256 = '…';`. Si no aparece, el archivo no es el que generó la intranet o fue
+  modificado. La huella impresa al pie se busca en `hash_contenido`.
+- **Correo:** sale de la misma cuenta de Soporte que el calendario (`php/_correo.php` y `php/correo_config.php`), con el PDF
+  adjunto y la plantilla de tickets. Cada destinatario queda en `bitacora_correos_tickets` (tipo `historial_pdf`); si falla, el
+  PDF y su huella quedan registrados igual y la pantalla dice a quién no le llegó.
+- **Librería:** Dompdf 3 (Composer, `composer.json`), compatible con PHP 8.2/8.3. La carpeta `vendor/` **se sube al servidor** junto
+  con el proyecto (o se ejecuta `composer install --no-dev` ahí). `vendor/.htaccess` impide abrirla desde el navegador. Necesita
+  las extensiones `dom`, `mbstring` (activas en XAMPP y Hostinger). `diagnostico.php` avisa si falta la tabla o la librería.
+
+**Bitácora de correos de tickets** (`bitacora_correos_tickets`): cada intento de envío de los tres avisos deja una fila con
+el ticket, el destinatario, el tipo (`ticket_nuevo`, `asignacion`, `recordatorio`, `historial_pdf`), la fecha y hora, el estado (`exitoso` o
+`fallido`) y el error si lo hubo. Se consulta en la intranet en **Administración → Bitácora de correos** (solo quien tiene el
+módulo Administración; `php/tickets/bitacora_correos.php`), con filtros por estado, tipo, fechas y texto, y clic en el folio para
+abrir el ticket. También desde phpMyAdmin: `SELECT * FROM bitacora_correos_tickets ORDER BY id_bitacora DESC;`.
+Antes de enviar se busca ahí si ese mismo correo ya salió bien (columna `clave`), así nunca llega dos veces. Si un correo
+falla, el ticket se crea, asigna o actualiza igual: el error queda en la bitácora y los recordatorios se reintentan solos.
+Los tres avisos usan la misma plantilla HTML (`php/tickets/_plantilla_correo_ticket.php`) con su versión en texto plano.
+
+**Comentarios permanentes** (`sql/021`): los comentarios de un ticket solo se pueden agregar. La base de datos rechaza
+cualquier `UPDATE` o `DELETE` en `comentarios_ticket` (triggers `trg_comentarios_ticket_sin_editar` y
+`trg_comentarios_ticket_sin_borrar`), venga de la intranet, de phpMyAdmin o de un script, y un ticket con comentarios ya no se
+puede borrar. Así se conservan siempre el autor, el texto y la fecha. Si algún día hiciera falta corregir uno a mano, hay que
+quitar el trigger con `DROP TRIGGER` y volver a ejecutar `sql/021` al terminar.
 
 ## Quién puede qué lo decide la base de datos
 
@@ -129,6 +189,18 @@ ON DUPLICATE KEY UPDATE puede_ver = 1;
 Tipos, prioridades, estados y países salen de los catálogos de la base (`cat_*`). El código usa por nombre los estados
 `Abierto`, `Asignado`, `En proceso` y `Cerrado`. En pantalla, `Abierto` se ve como «En espera», `Asignado` y `En proceso` como
 «En atención», y los estados finales (`es_final = 1`) como «Resuelto».
+
+**Dos tipos de ticket** (`sql/026`). Quien crea el ticket debe elegir el tipo; según el tipo aparecen sus campos:
+
+- **Técnico**: sistema afectado, ambiente (Producción o Pruebas), tipo de falla (lista), descripción del problema,
+  mensaje de error (si aparece) y captura de pantalla (adjunto, si aplica).
+- **Funcional**: sistema afectado, módulo afectado, funcionalidad involucrada, descripción del problema o solicitud,
+  qué se esperaba obtener y captura de pantalla (adjunto, si aplica).
+
+Todos son obligatorios menos el mensaje de error y la captura. Los valida también el servidor (`php/tickets/crear.php`).
+Las listas de ambientes y tipos de falla están en `php/tickets/_tickets.php` (`AMBIENTES_TICKET`, `TIPOS_FALLA_TICKET`).
+Los tipos anteriores (Incidencia, Solicitud, Consulta) quedaron desactivados y los tickets que los tenían pasaron al
+tipo nuevo: Incidencia → Técnico; Solicitud y Consulta → Funcional. Así reportes y Excel siempre dicen Técnico o Funcional.
 
 Los archivos adjuntos se guardan en `/storage/tickets` (tabla `adjuntos_ticket`). Se aceptan PDF, Word, Excel, CSV,
 TXT, PowerPoint, imágenes PNG/JPG y ZIP, hasta 10 MB por archivo. Se pueden adjuntar al crear el ticket o después,
@@ -180,8 +252,40 @@ datos actuales.
 
 ## Inicio
 
-«Próximos eventos» muestra las reuniones y, a quien tiene RH, las entrevistas. «Cumpleaños» sale de trainees y JCF
+«Próximos eventos» muestra las reuniones y, a quien tiene RH, las entrevistas. «Cumpleaños» sale de Personal
 (módulo RH). Ya no se guarda nada de esto en el navegador (`localStorage`).
+
+## Personal de RH
+
+Trainees, Jóvenes Construyendo el Futuro (JCF), internos y externos están en un solo apartado, **Personal**
+(`php/rh/personal.php`, `js/rh/controllers/PersonalController.js`). Es solo el expediente de RH: **no** tiene relación
+con la tabla `empleados` (las cuentas de la intranet).
+
+- **Tablas** (`sql/022`): `cat_tipos_personal` (1 Trainee, 2 JCF, 3 Interno, 4 Externo), `personal` (datos generales:
+  nombre, apellido paterno y materno por separado, teléfono, correo, nacimiento, dirección, observaciones, activo) y una
+  tabla de detalle por tipo: `personal_trainee` (universidad, carrera, turno, estado de selección, fecha de inicio, horas
+  requeridas, id del checador) y `personal_jcf` (experiencia, profesión, estado de selección, fecha de inicio, fecha de
+  liberación, id del checador). La liberación del JCF (`fecha_fin`) no se captura: la base la calcula como **un año
+  exacto** después de la fecha de inicio (`sql/024`), aunque la fecha de inicio se cambie desde phpMyAdmin.
+  Internos y externos (`sql/025`): `personal_interno` y `personal_externo` (experiencia y puesto/profesión, obligatorio);
+  una tabla por tipo para poder agregarles después sus propios campos.
+- **Relacionadas**, todas con `id_personal`: `horas_personal`, `asistencia_personal`, `entrevistas_personal` y
+  `documentos_personal`. Conservan el id que cada registro tenía antes.
+- **Alta**: primero se elige el tipo; según el tipo aparecen sus campos. El tipo no se puede cambiar después.
+- **Nadie se borra**: cuando alguien termina se marca como **Inactivo** y su expediente se conserva.
+- **Expediente** según el tipo: Trainee (estadía con avance de horas, fecha estimada de término y días restantes,
+  entrevistas, registro de horas, documentos), JCF (programa con liberación y días restantes, entrevistas, asistencia,
+  documentos), interno y externo (datos generales, datos laborales y documentos).
+- **Proyección** (pestaña de Personal, `php/rh/proyeccion.php`): Trainees y JCF activos, sin los rechazados. Trainee:
+  horas cumplidas contra requeridas y fecha estimada = hoy + horas restantes ÷ su promedio de horas por semana (desde su
+  primer registro); sin horas registradas sale «Sin datos suficientes». JCF: liberación (inicio + 1 año) y días restantes.
+  Los días restantes y el semáforo se calculan igual en el expediente y en la proyección (`php/rh/_personal.php`). Semáforo:
+  verde más de 30 días, amarillo 30 o menos, rojo 7 o menos o ya terminó. Arriba, cuántos terminan por mes.
+- **Migración** (`sql/023`): copia todo sin tocar las tablas viejas (`trainees`, `pjcf`, `registro_horas_trainee`,
+  `asistencia_jcf`, `agenda_entrevistas`, `documentos_cv`) y al final muestra una tabla «antes / migrados» que debe
+  coincidir. Se puede ejecutar más de una vez sin duplicar. Los apellidos se separan por la primera palabra; los
+  compuestos («De la Cruz») hay que corregirlos con «Editar datos». Las tablas viejas se borrarán con `sql/028` cuando
+  se confirme que todo funciona.
 
 ## Noticias
 
@@ -192,7 +296,7 @@ datos actuales.
 - **Destinatarios**: *General* (todos, incluidos clientes) o *por módulo y/o rol* (se pueden elegir varios). Un
   empleado ve la noticia si tiene **alguno** de los módulos o roles elegidos; aunque coincida con varios, aparece una
   sola vez. Los clientes solo ven las generales. Módulos y roles son los de las tablas `modulos` y `roles`.
-- **Gestión de Noticias** (menú Gestión de Soporte → `php/noticias/gestion.php`, `guardar.php`, `accion.php`): crear,
+- **Gestión de Noticias** (menú Administración → `php/noticias/gestion.php`, `guardar.php`, `accion.php`): crear,
   editar, guardar borrador, publicar, pasar a borrador y eliminar (baja lógica). Solo quien tenga el módulo
   **Noticias**; `sql/008` se lo da a los roles con Administración. Para dárselo a otro rol o persona basta con
   `roles_modulos` / `usuario_permisos`, igual que los demás módulos.

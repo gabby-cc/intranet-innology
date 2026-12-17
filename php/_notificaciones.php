@@ -28,12 +28,18 @@ const VISTA_POR_TIPO = [
 
 /** Pantalla que corresponde a cada tabla de la bitácora (avisos de movimientos de RH y Comercial). */
 const VISTA_POR_TABLA = [
-    'trainees'                => 'view-rh-trainees',
-    'pjcf'                    => 'view-rh-jcf',
+    'personal'                => 'view-rh-personal',
+    'entrevistas_personal'    => 'view-rh-entrevistas',
+    'horas_personal'          => 'view-rh-horas',
+    'asistencia_personal'     => 'view-rh-horas',
+    'documentos_personal'     => 'view-rh-documentos',
+    'plantillas_documento'    => 'view-rh-documentos',
+    // Tablas anteriores a sql/022 (avisos que ya estaban en la bitácora)
+    'trainees'                => 'view-rh-personal',
+    'pjcf'                    => 'view-rh-personal',
     'agenda_entrevistas'      => 'view-rh-entrevistas',
     'registro_horas_trainee'  => 'view-rh-horas',
     'asistencia_jcf'          => 'view-rh-horas',
-    'plantillas_documento'    => 'view-rh-documentos',
     'documentos_cv'           => 'view-rh-documentos',
     'cartera_clientes'        => 'view-com-clientes',
     'cartera_alianzas'        => 'view-com-alianzas',
@@ -193,11 +199,11 @@ function generarRecordatorios(mysqli $c, array $sesion): void
             // 2. Entrevistas de RH
             $res = $c->query(
                 "SELECT a.id_agenda AS id, a.fecha_entrevista AS fecha, TIME_FORMAT(a.hora_entrevista, '%H:%i') AS hora,
-                        CONCAT('Entrevista con ', COALESCE(CONCAT(t.nombre, ' ', t.apellidos), CONCAT(j.nombre, ' ', j.apellidos), 'un candidato'),
-                               ' (', IF(a.id_trainee IS NOT NULL, 'Trainee', 'JCF'), ', filtro ', a.numero_filtro, ')') AS texto
-                 FROM agenda_entrevistas a
-                 LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
-                 LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+                        CONCAT('Entrevista con ', COALESCE(CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno), 'un candidato'),
+                               ' (', ct.nombre, ', filtro ', a.numero_filtro, ')') AS texto
+                 FROM entrevistas_personal a
+                 INNER JOIN personal p ON p.id_personal = a.id_personal
+                 INNER JOIN cat_tipos_personal ct ON ct.id_tipo_personal = p.id_tipo_personal
                  WHERE a.estatus = 'Programada' AND a.fecha_entrevista IN ('{$hoy}', '{$manana}')"
             );
             foreach ($res->fetch_all(MYSQLI_ASSOC) as $f) {

@@ -82,8 +82,23 @@ export class HoursView {
         }
 
         // 2. Gráfica de Horas por País (Dona)
+        // Sin datos se muestra un aviso, pero el <canvas> NO se borra: los tickets llegan del servidor después del
+        // primer dibujo y, si se borrara, la gráfica ya no podría dibujarse al recibir las horas.
         const ctxPaises = document.getElementById('chart-paises');
-        if (ctxPaises && graficas.horasPorPais.labels.length > 0) {
+        const hayPaises = graficas.horasPorPais.labels.length > 0;
+        if (ctxPaises) {
+            ctxPaises.style.display = hayPaises ? 'block' : 'none';
+            let aviso = ctxPaises.parentElement.querySelector('.sin-datos-paises');
+            if (!hayPaises && !aviso) {
+                aviso = document.createElement('p');
+                aviso.className = 'sin-datos-paises';
+                aviso.style.cssText = 'text-align:center; color:#9CA3AF; padding:20px;';
+                aviso.textContent = 'No hay horas registradas por país.';
+                ctxPaises.parentElement.appendChild(aviso);
+            }
+            if (aviso) aviso.style.display = hayPaises ? 'none' : '';
+        }
+        if (ctxPaises && hayPaises) {
             this.charts.paises = new Chart(ctxPaises, {
                 type: 'doughnut',
                 data: {
@@ -113,9 +128,6 @@ export class HoursView {
                     cutout: '60%'
                 }
             });
-        } else if (ctxPaises) {
-            const parent = ctxPaises.parentElement;
-            parent.innerHTML = '<p style="text-align:center; color:#9CA3AF; padding:20px;">No hay horas registradas por país.</p>';
         }
 
         // 3. Gráfica de Horas por Consultor (Barras Horizontales)

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Asistencia y retardos de Jóvenes Construyendo el Futuro (tabla asistencia_jcf, ver sql/011).
+ * Asistencia y retardos de Jóvenes Construyendo el Futuro (tabla asistencia_personal, sql/022; antes asistencia_jcf, sql/011).
  *
  * A diferencia de los Trainees (php/rh/horas.php), aquí NO se calculan horas: los JCF tienen un periodo
  * de participación establecido. Solo se registra, por día, si asistió y a qué hora entró, para saber si hubo retardo.
@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
+require_once __DIR__ . '/_personal.php';            // Personal de RH (sql/022)
 
 const TURNO_JCF = 'JCF';
 const ASISTENCIAS_JCF = ['Asistio', 'Falta', 'Justificada'];
@@ -63,17 +64,14 @@ function limpiarRegistro(array $in, string $fecha): array
 
 function existeJoven(mysqli $c, int $id): bool
 {
-    $st = $c->prepare('SELECT 1 FROM pjcf WHERE id_pjcf = ?');
-    $st->bind_param('i', $id);
-    $st->execute();
-    return $st->get_result()->num_rows > 0;
+    return existePersonal($c, $id, TIPO_JCF);
 }
 
 /** Guarda (o reemplaza) la asistencia de un joven en un día. Devuelve el id del registro. */
 function guardarRegistro(mysqli $c, array $d, int $usuario): int
 {
     $st = $c->prepare(
-        'INSERT INTO asistencia_jcf (id_pjcf, fecha, asistencia, hora_entrada, observaciones, id_usuario_registro)
+        'INSERT INTO asistencia_personal (id_personal, fecha, asistencia, hora_entrada, observaciones, id_usuario_registro)
          VALUES (?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE asistencia = VALUES(asistencia), hora_entrada = VALUES(hora_entrada),
                                  observaciones = VALUES(observaciones), id_asistencia = LAST_INSERT_ID(id_asistencia)'
@@ -89,14 +87,14 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
         $u = usuarioActual();
         $idUsuario = $u !== null ? (int)$u['id'] : null;
         $st = $c->prepare("INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES ('asistencia_jcf', ?, ?, ?, ?)");
+                           VALUES ('asistencia_personal', ?, ?, ?, ?)");
         $st->bind_param('issi', $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
     }
     // Todo movimiento de RH le llega también a Administración (php/_notificaciones.php)
-    avisarMovimientoBitacora($c, 'RH', 'asistencia_jcf', $descripcion);
+    avisarMovimientoBitacora($c, 'RH', 'asistencia_personal', $descripcion);
 }
 
 try {
@@ -114,15 +112,15 @@ try {
 
         // Retardo: entró después de la hora de los JCF + la tolerancia (en minutos; 0 = puntual)
         $res = $conexion->query(
-            "SELECT a.id_asistencia AS id, a.id_pjcf AS joven_id,
-                    CONCAT(j.nombre, ' ', j.apellidos) AS joven_nombre, j.activo AS joven_activo,
+            "SELECT a.id_asistencia AS id, a.id_personal AS joven_id,
+                    " . sqlNombrePersonal('j') . " AS joven_nombre, j.activo AS joven_activo,
                     a.fecha, a.asistencia, TIME_FORMAT(a.hora_entrada, '%H:%i') AS entrada, a.observaciones,
                     CASE WHEN a.asistencia <> 'Asistio' OR a.hora_entrada IS NULL OR ht.hora_entrada IS NULL THEN 0
                          WHEN TIME_TO_SEC(a.hora_entrada) > TIME_TO_SEC(ht.hora_entrada) + ht.tolerancia_min * 60
                          THEN CEIL((TIME_TO_SEC(a.hora_entrada) - TIME_TO_SEC(ht.hora_entrada)) / 60)
                          ELSE 0 END AS retardo_min
-             FROM asistencia_jcf a
-             INNER JOIN pjcf j ON j.id_pjcf = a.id_pjcf
+             FROM asistencia_personal a
+             INNER JOIN personal j ON j.id_personal = a.id_personal
              LEFT JOIN horarios_turno ht ON ht.turno = '" . TURNO_JCF . "'
              ORDER BY a.fecha DESC, j.nombre"
         );
@@ -164,14 +162,14 @@ try {
             }
 
             if ($id > 0) {
-                // Edición: si se cambió el día y ese día ya tenía registro, la base lo rechaza (uq_asistencia_jcf_dia)
+                // Edición: si se cambió el día y ese día ya tenía registro, la base lo rechaza (uq_asistencia_personal_dia)
                 $st = $conexion->prepare(
-                    'UPDATE asistencia_jcf SET id_pjcf = ?, fecha = ?, asistencia = ?, hora_entrada = ?, observaciones = ?
+                    'UPDATE asistencia_personal SET id_personal = ?, fecha = ?, asistencia = ?, hora_entrada = ?, observaciones = ?
                      WHERE id_asistencia = ?'
                 );
                 $st->bind_param('issssi', $d['joven_id'], $d['fecha'], $d['asistencia'], $d['entrada'], $d['observaciones'], $id);
                 $st->execute();
-                if ($st->affected_rows === 0 && !$conexion->query('SELECT 1 FROM asistencia_jcf WHERE id_asistencia = ' . $id)->num_rows) {
+                if ($st->affected_rows === 0 && !$conexion->query('SELECT 1 FROM asistencia_personal WHERE id_asistencia = ' . $id)->num_rows) {
                     responder(404, ['ok' => false, 'error' => 'El registro no existe.']);
                 }
                 bitacora($conexion, 'UPDATE', $id, "Asistencia JCF modificada (joven #{$d['joven_id']}, {$d['fecha']}: {$d['asistencia']})");
@@ -195,7 +193,7 @@ try {
                 throw new InvalidArgumentException('Demasiados registros en un solo pase de lista.');
             }
 
-            $validos = array_map('intval', array_column($conexion->query('SELECT id_pjcf FROM pjcf')->fetch_all(MYSQLI_ASSOC), 'id_pjcf'));
+            $validos = idsPersonalDeTipo($conexion, TIPO_JCF);
             $datos = [];
             foreach ($lista as $i => $r) {
                 try {

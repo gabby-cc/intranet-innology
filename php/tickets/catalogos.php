@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /**
  * GET /php/tickets/catalogos.php
- * Opciones para los formularios, tal como están en la base de datos (tipos, prioridades, estados y países).
+ * Opciones para los formularios, tal como están en la base de datos (tipos, prioridades, estados y países),
+ * más los ambientes y tipos de falla del ticket técnico.
  * Si se agrega un valor al catálogo, aparece solo en la pantalla: no hay que tocar el código.
  */
 
@@ -26,6 +27,9 @@ try {
         'prioridades' => $nombres('SELECT nombre FROM cat_prioridades_ticket WHERE activo = 1 ORDER BY nivel'),
         'estados'     => $nombres('SELECT nombre FROM cat_estados_ticket WHERE activo = 1 ORDER BY id_estado_ticket'),
         'paises'      => $nombres('SELECT nombre FROM cat_paises WHERE activo = 1 ORDER BY nombre'),
+        // Ticket técnico (php/tickets/_tickets.php): las mismas listas con las que valida crear.php
+        'ambientes'   => AMBIENTES_TICKET,
+        'tiposFalla'  => TIPOS_FALLA_TICKET,
     ]]);
 
 } catch (Throwable $e) {

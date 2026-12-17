@@ -233,9 +233,11 @@ if (isset($errorConexion)) {
 
     /* ---------- 8. Módulo RH ---------- */
     try {
-        $faltanRH = tablasFaltantes($conexion, ['trainees', 'pjcf', 'agenda_entrevistas', 'registro_horas_trainee', 'horarios_turno', 'plantillas_documento', 'documentos_cv']);
+        $faltanRH = tablasFaltantes($conexion, ['cat_tipos_personal', 'personal', 'personal_trainee', 'personal_jcf', 'personal_interno', 'personal_externo',
+                                                'horas_personal', 'asistencia_personal', 'entrevistas_personal', 'documentos_personal',
+                                                'horarios_turno', 'plantillas_documento']);
         anotar('Tablas del módulo RH', count($faltanRH) === 0 ? 'ok' : 'aviso',
-            count($faltanRH) === 0 ? 'Están todas las que usa php/rh/.' : 'No están en esta base: ' . implode(', ', $faltanRH));
+            count($faltanRH) === 0 ? 'Están todas las que usa php/rh/.' : 'No están en esta base: ' . implode(', ', $faltanRH) . '. Ejecuta en orden sql/022 a sql/025.');
     } catch (Throwable $e) {
         anotar('Módulo RH', 'error', $e->getMessage());
     }
@@ -298,6 +300,7 @@ if (isset($errorConexion)) {
         if (count($faltanTK) === 0) {
             $columnasTK = columnasFaltantes($conexion, 'tickets', ['folio', 'titulo', 'descripcion_breve', 'id_cliente', 'id_tipo_ticket',
                 'id_prioridad', 'id_estado_ticket', 'id_pais', 'sistema', 'ambiente', 'modulo_afectado', 'id_consultor_actual',
+                'tipo_falla', 'mensaje_error', 'funcionalidad', 'resultado_esperado',   // sql/026
                 'contexto_solucion', 'fecha_creacion', 'fecha_actualizacion', 'fecha_cierre']);
             anotar('Columnas de tickets', $columnasTK === [] ? 'ok' : 'error', $columnasTK === [] ? 'Coinciden con lo que usa el código.' : 'Faltan: ' . implode(', ', (array)$columnasTK));
 
@@ -312,6 +315,14 @@ if (isset($errorConexion)) {
             anotar('Estados que usa el código', count($faltanEstados) === 0 ? 'ok' : 'error',
                 count($faltanEstados) === 0 ? 'Abierto, Asignado, En proceso y Cerrado existen.' : 'Faltan en cat_estados_ticket: ' . implode(', ', $faltanEstados));
         }
+
+        // Historial en PDF con huella SHA-256: tabla (sql/027) y librería Dompdf (carpeta vendor/, de Composer)
+        $faltanPdf = tablasFaltantes($conexion, ['bitacora_correos_tickets', 'huellas_pdf_tickets']);
+        $hayDompdf = is_file(__DIR__ . '/../../vendor/autoload.php');
+        anotar('Historial de tickets en PDF', ($faltanPdf === [] && $hayDompdf) ? 'ok' : 'aviso',
+            ($faltanPdf === [] ? '' : 'Faltan: ' . implode(', ', $faltanPdf) . ' (ejecuta sql/020 y sql/027). ')
+            . ($hayDompdf ? '' : 'Falta la carpeta vendor/ (Dompdf): súbela junto con el proyecto o ejecuta "composer install". ')
+            . (($faltanPdf === [] && $hayDompdf) ? 'Tabla de huellas y librería de PDF listas.' : ''));
     } catch (Throwable $e) {
         anotar('Módulo de tickets', 'error', $e->getMessage());
     }

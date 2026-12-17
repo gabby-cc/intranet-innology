@@ -117,7 +117,7 @@ function segundosLaborales(DateTimeImmutable $desde, DateTimeImmutable $hasta, a
 /**
  * Tickets a los que les toca recordatorio en $ahora: abiertos, con consultor activo (módulo Tickets) y con
  * N horas hábiles desde el último recordatorio o la asignación. Fuera de horario laboral no devuelve ninguno.
- * Cada elemento: id_ticket, id_consultor, referencia (texto de la base), asignacion (fecha o null),
+ * Cada elemento: clave (para la bitácora), id_ticket, id_consultor, referencia (texto de la base), asignacion (fecha o null),
  * numero (recordatorio que toca) y consultor (fila de empleadosConModulo).
  * $deLaBase convierte una fecha guardada por MySQL (NOW()) en un momento de la zona del horario.
  */
@@ -148,12 +148,15 @@ function ticketsConRecordatorioPendiente(mysqli $c, array $h, DateTimeImmutable 
         if (segundosLaborales($deLaBase((string)$f['referencia']), $ahora, $h) < $h['segundos']) {
             continue;
         }
+        $numero = (int)$f['recordatorios_enviados'] + 1;
         $pendientes[] = [
+            // Identifica este recordatorio en la bitácora: con otra asignación el conteo es otro
+            'clave'        => 'recordatorio:' . ($f['fecha_asignacion'] ?? 'sin-fecha') . '#' . $numero,
             'id_ticket'    => (int)$f['id_ticket'],
             'id_consultor' => $idConsultor,
             'referencia'   => (string)$f['referencia'],
             'asignacion'   => $f['fecha_asignacion'] !== null ? $deLaBase((string)$f['fecha_asignacion']) : null,
-            'numero'       => (int)$f['recordatorios_enviados'] + 1,
+            'numero'       => $numero,
             'consultor'    => $consultores[$idConsultor],
         ];
     }

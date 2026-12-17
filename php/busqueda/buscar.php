@@ -186,46 +186,37 @@ try {
     // ---------------------------------------------------------------- Recursos Humanos
     if ($esEmpleado && tieneModulo($sesion, MOD_RH)) {
         $items = [];
+        // Personal (sql/022): Trainees, JCF, internos y externos
         foreach (filasLike($conexion,
-            "SELECT nombre, apellidos, universidad, carrera, estatus, activo FROM trainees
-             WHERE CONCAT_WS(' ', nombre, apellidos) LIKE ? OR universidad LIKE ? OR carrera LIKE ? OR id_checador LIKE ?
-             ORDER BY activo DESC, nombre LIMIT 20", $patron) as $f) {
-            $nombre = trim($f['nombre'] . ' ' . $f['apellidos']);
+            "SELECT CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno) AS nombre, ct.nombre AS tipo, p.activo,
+                    COALESCE(t.estatus, j.estatus) AS estatus, COALESCE(t.carrera, j.tipo_profesion, i.tipo_profesion, x.tipo_profesion) AS detalle
+             FROM personal p
+             INNER JOIN cat_tipos_personal ct ON ct.id_tipo_personal = p.id_tipo_personal
+             LEFT JOIN personal_trainee t ON t.id_personal = p.id_personal
+             LEFT JOIN personal_jcf j ON j.id_personal = p.id_personal
+             LEFT JOIN personal_interno i ON i.id_personal = p.id_personal
+             LEFT JOIN personal_externo x ON x.id_personal = p.id_personal
+             WHERE CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno) LIKE ? OR t.universidad LIKE ? OR t.carrera LIKE ?
+                OR t.id_checador LIKE ? OR COALESCE(j.tipo_profesion, i.tipo_profesion, x.tipo_profesion) LIKE ?
+                OR COALESCE(j.tipo_experiencia, i.tipo_experiencia, x.tipo_experiencia) LIKE ?
+             ORDER BY p.activo DESC, p.nombre LIMIT 20", $patron) as $f) {
             $inactivo = (int)$f['activo'] === 0;
             $items[] = [
-                'icono'   => 'TR',
-                'titulo'  => $nombre,
-                'detalle' => 'Trainee · ' . $f['carrera'] . ' · ' . $f['estatus'] . ($inactivo ? ' · Inactivo' : ''),
-                'vista'   => 'view-rh-trainees',
-                'filtro'  => ['filter-trainee-text', $nombre],
+                'icono'   => ['Trainee' => 'TR', 'JCF' => 'JC', 'Interno' => 'IN', 'Externo' => 'EX'][$f['tipo']] ?? 'PE',
+                'titulo'  => $f['nombre'],
+                'detalle' => implode(' · ', array_filter([$f['tipo'], $f['detalle'], $f['estatus'], $inactivo ? 'Inactivo' : null])),
+                'vista'   => 'view-rh-personal',
+                'filtro'  => ['filter-personal-text', $f['nombre']],
                 // la tabla solo muestra activos: para un inactivo se cambia también ese filtro
-                'filtroExtra' => $inactivo ? ['filter-trainee-activo', 'todos'] : null,
-            ];
-        }
-        foreach (filasLike($conexion,
-            "SELECT nombre, apellidos, tipo_profesion, estatus, activo FROM pjcf
-             WHERE CONCAT_WS(' ', nombre, apellidos) LIKE ? OR tipo_profesion LIKE ? OR tipo_experiencia LIKE ?
-             ORDER BY activo DESC, nombre LIMIT 20", $patron) as $f) {
-            $nombre = trim($f['nombre'] . ' ' . $f['apellidos']);
-            $inactivo = (int)$f['activo'] === 0;
-            $items[] = [
-                'icono'   => 'JC',
-                'titulo'  => $nombre,
-                'detalle' => 'Jóvenes Construyendo el Futuro · ' . ($f['tipo_profesion'] ?: 'Sin profesión') . ' · ' . $f['estatus'] . ($inactivo ? ' · Inactivo' : ''),
-                'vista'   => 'view-rh-jcf',
-                'filtro'  => ['filter-jcf-text', $nombre],
-                'filtroExtra' => $inactivo ? ['filter-jcf-activo', 'todos'] : null,
+                'filtroExtra' => $inactivo ? ['filter-personal-activo', 'todos'] : null,
             ];
         }
         foreach (filasLike($conexion,
             "SELECT a.fecha_entrevista, a.estatus, a.numero_filtro,
-                    CASE WHEN a.id_trainee IS NOT NULL THEN CONCAT(t.nombre, ' ', t.apellidos)
-                         ELSE CONCAT(j.nombre, ' ', j.apellidos) END AS candidato,
-                    COALESCE(t.activo, j.activo, 1) AS activo
-             FROM agenda_entrevistas a
-             LEFT JOIN trainees t ON t.id_trainee = a.id_trainee
-             LEFT JOIN pjcf j ON j.id_pjcf = a.id_pjcf
-             WHERE CONCAT_WS(' ', t.nombre, t.apellidos) LIKE ? OR CONCAT_WS(' ', j.nombre, j.apellidos) LIKE ?
+                    CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno) AS candidato, p.activo
+             FROM entrevistas_personal a
+             INNER JOIN personal p ON p.id_personal = a.id_personal
+             WHERE CONCAT_WS(' ', p.nombre, p.apellido_paterno, p.apellido_materno) LIKE ?
              ORDER BY a.fecha_entrevista DESC LIMIT 20", $patron) as $f) {
             $items[] = [
                 'icono'   => 'EN',

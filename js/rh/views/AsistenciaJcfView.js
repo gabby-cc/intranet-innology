@@ -1,4 +1,4 @@
-import { formatearFecha, BADGE_INACTIVO } from './TraineeView.js';
+import { formatearFecha, BADGE_INACTIVO } from './PersonalView.js';
 import { ASISTENCIA_TEXTO, esRetardoJcf, estadoJcf } from '../models/AsistenciaJcfModel.js';
 
 /* Asistencia y retardos de los JCF. Aquí no se muestran ni se calculan horas. */
@@ -43,7 +43,7 @@ export class AsistenciaJcfView {
     constructor() {
         this.tbody = $('jcf-asistencia-tbody');
         this.semana = $('jcf-semana-tbody');
-        this.panel = $('exp-jcf-panel-asistencia');
+        this.panel = $('exp-panel-asistencia');   // pestaña "Asistencia" del expediente de un JCF
         this.modal = $('jcf-asistencia-modal');
         this.pase = $('jcf-pase-modal');
         this.paseTbody = $('jcf-pase-tbody');

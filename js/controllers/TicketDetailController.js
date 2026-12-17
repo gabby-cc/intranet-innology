@@ -99,6 +99,86 @@ export class TicketDetailController {
         if (btnCerrarModalHours) btnCerrarModalHours.addEventListener('click', () => this.cerrarModalHoras());
         if (btnCancelarHours) btnCancelarHours.addEventListener('click', () => this.cerrarModalHoras());
         if (btnConfirmarHours) btnConfirmarHours.addEventListener('click', () => this.confirmarHoras());
+
+        // Historial en PDF: descargarlo lo puede quien ve el ticket; enviarlo por correo, admin y consultor
+        document.getElementById('btn-historial-pdf')?.addEventListener('click', () => this.descargarHistorialPdf());
+        const btnEnviarHistorial = document.getElementById('btn-enviar-historial-pdf');
+        if (btnEnviarHistorial) {
+            btnEnviarHistorial.style.display = this.puedeRegistrarHoras() ? '' : 'none';
+            btnEnviarHistorial.addEventListener('click', () => this.abrirModalHistorialPdf());
+        }
+        document.getElementById('btn-cerrar-modal-historial')?.addEventListener('click', () => this.cerrarModalHistorialPdf());
+        document.getElementById('btn-cancelar-historial')?.addEventListener('click', () => this.cerrarModalHistorialPdf());
+        document.getElementById('btn-confirmar-historial')?.addEventListener('click', () => this.enviarHistorialPdf());
+    }
+
+    /* ---------- Historial en PDF (php/tickets/historial_pdf.php) ---------- */
+
+    async descargarHistorialPdf() {
+        if (!this.currentTicketId) return;
+        const boton = document.getElementById('btn-historial-pdf');
+        const texto = boton?.textContent;
+        if (boton) { boton.disabled = true; boton.textContent = 'Generando PDF…'; }
+        try {
+            const { blob, nombre } = await this.model.descargarHistorialPdf(this.currentTicketId);
+            const url = URL.createObjectURL(blob);
+            const enlace = document.createElement('a');
+            enlace.href = url;
+            enlace.download = nombre;
+            document.body.appendChild(enlace);
+            enlace.click();
+            enlace.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        } catch (error) {
+            alert('No se pudo descargar el historial: ' + error.message);
+        } finally {
+            if (boton) { boton.disabled = false; boton.textContent = texto; }
+        }
+    }
+
+    abrirModalHistorialPdf() {
+        if (!this.puedeRegistrarHoras()) return;
+        const ticket = this.model.getTicketById(this.currentTicketId);
+        const select = document.getElementById('select-destinatario-historial');
+        if (select && ticket) {
+            // Ticket interno (sin cliente) o sin consultor: esas opciones no aplican
+            const opcion = (valor) => select.querySelector(`option[value="${valor}"]`);
+            opcion('cliente').disabled = !!ticket.interno;
+            opcion('consultor').disabled = !ticket.idResponsable;
+            if (select.selectedOptions[0]?.disabled) {
+                select.value = [...select.options].find(o => !o.disabled)?.value || '';
+            }
+        }
+        document.getElementById('historial-pdf-modal')?.classList.add('active');
+    }
+
+    cerrarModalHistorialPdf() {
+        document.getElementById('historial-pdf-modal')?.classList.remove('active');
+    }
+
+    async enviarHistorialPdf() {
+        const destinatario = document.getElementById('select-destinatario-historial')?.value;
+        if (!this.currentTicketId || !destinatario) return;
+        const boton = document.getElementById('btn-confirmar-historial');
+        if (boton) { boton.disabled = true; boton.textContent = 'Enviando…'; }
+        try {
+            const r = await this.model.enviarHistorialPdf(this.currentTicketId, destinatario);
+            this.cerrarModalHistorialPdf();
+            if (r.estado === 'exitoso') {
+                alert(`Historial enviado a: ${r.destinatarios.join(', ')}\n\nHuella SHA-256 del PDF:\n${r.huella}`);
+            } else {
+                const errores = Object.entries(r.errores || {}).map(([correo, error]) => `• ${correo}: ${error}`).join('\n');
+                alert((r.estado === 'parcial' ? `Se envió a ${r.enviados}, pero falló con ${r.fallidos}:\n` : 'No se pudo enviar el historial:\n')
+                    + errores + '\n\nEl PDF y su huella quedaron registrados; el intento quedó en la bitácora de correos.');
+            }
+            // El envío queda en el historial del ticket
+            await this.model.cargarDetalle(this.currentTicketId);
+            this.loadTicket(this.currentTicketId);
+        } catch (error) {
+            alert('No se pudo enviar el historial: ' + error.message);
+        } finally {
+            if (boton) { boton.disabled = false; boton.textContent = 'Enviar'; }
+        }
     }
 
     async openTicket(ticketId) {
@@ -157,13 +237,20 @@ export class TicketDetailController {
         this.setText('dt-pais', ticket.pais || '-');
 
         const show = (id, visible) => { const el = document.getElementById(id); if (el) el.style.display = visible ? 'block' : 'none'; };
-        show('dt-row-modulo', !!ticket.modulo);
-        show('dt-row-sistema', !!ticket.sistema);
-        show('dt-row-ambiente', !!ticket.ambiente);
-        
-        this.setText('dt-modulo', ticket.modulo || '-');
-        this.setText('dt-sistema', ticket.sistema || '-');
-        this.setText('dt-ambiente', ticket.ambiente || '-');
+        // Datos del tipo (técnico o funcional, sql/026): solo se muestran los que tienen valor
+        const datosTipo = {
+            'modulo': ticket.modulo,
+            'sistema': ticket.sistema,
+            'ambiente': ticket.ambiente,
+            'tipo-falla': ticket.tipoFalla,
+            'funcionalidad': ticket.funcionalidad,
+            'mensaje-error': ticket.mensajeError,
+            'resultado-esperado': ticket.resultadoEsperado,
+        };
+        Object.entries(datosTipo).forEach(([clave, valor]) => {
+            show('dt-row-' + clave, !!valor);
+            this.setText('dt-' + clave, valor || '-');
+        });
         
         const responsableNombre = ticket.responsable || 'Sin asignar';
         this.setText('dt-responsable', responsableNombre);

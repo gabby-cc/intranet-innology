@@ -3,8 +3,12 @@ declare(strict_types=1);
 
 /**
  * POST /php/tickets/crear.php
- * Cuerpo (JSON): { titulo, descripcion, prioridad, tipoTicket, pais?, sistema?, ambiente?, modulo?,
+ * Cuerpo (JSON): { titulo, descripcion, prioridad, tipoTicket, pais?, ...datos del tipo,
  *                  aNombreDeCliente?, empresa?, solicitante? }   (los tres últimos solo los usa Administración)
+ * Datos del tipo (sql/026):
+ *   Técnico   → sistema, ambiente (Producción | Pruebas), tipoFalla (lista de _tickets.php), mensajeError?
+ *   Funcional → sistema, modulo, funcionalidad, resultadoEsperado
+ *   La captura de pantalla (si aplica) se sube después como adjunto (adjuntar.php).
  * Por defecto el solicitante y la empresa son los del usuario con sesión activa (columnas de sql/009).
  *
  * Lo pueden usar un cliente (el ticket queda a su nombre) o quien tenga el módulo Administración
@@ -30,22 +34,63 @@ try {
 
     $titulo = $texto('titulo');
     $descripcion = $texto('descripcion');
-    $sistema = $texto('sistema');
-    $ambiente = $texto('ambiente');
-    $modulo = $texto('modulo');
+    $tipoTicket = $texto('tipoTicket');
 
     if ($titulo === '' || mb_strlen($titulo) > 180) {
         throw new InvalidArgumentException('El asunto es obligatorio (máximo 180 caracteres).');
     }
-    if ($descripcion === '' || mb_strlen($descripcion) > 5000) {
-        throw new InvalidArgumentException('La descripción es obligatoria (máximo 5000 caracteres).');
+    if ($tipoTicket === '') {
+        throw new InvalidArgumentException('Indica si el ticket es técnico o funcional.');
     }
-    if (mb_strlen($sistema) > 150 || mb_strlen($ambiente) > 100 || mb_strlen($modulo) > 150) {
-        throw new InvalidArgumentException('Sistema, ambiente o módulo exceden la longitud permitida.');
+    $idTipo = idDeCatalogo($conexion, 'cat_tipos_ticket', 'id_tipo_ticket', $tipoTicket, 'tipos de ticket');
+    if ($descripcion === '' || mb_strlen($descripcion) > 5000) {
+        throw new InvalidArgumentException('La descripción del problema es obligatoria (máximo 5000 caracteres).');
+    }
+
+    // Datos propios de cada tipo (sql/026). Solo se guardan los del tipo elegido; los demás quedan vacíos.
+    $obligatorio = static function (string $clave, string $etiqueta, int $max) use ($texto): string {
+        $valor = $texto($clave);
+        if ($valor === '') {
+            throw new InvalidArgumentException("Falta {$etiqueta}.");
+        }
+        if (mb_strlen($valor) > $max) {
+            throw new InvalidArgumentException("Es demasiado largo: {$etiqueta} (máximo {$max} caracteres).");
+        }
+        return $valor;
+    };
+    $opcional = static function (string $clave, string $etiqueta, int $max) use ($texto): ?string {
+        $valor = $texto($clave);
+        if (mb_strlen($valor) > $max) {
+            throw new InvalidArgumentException("Es demasiado largo: {$etiqueta} (máximo {$max} caracteres).");
+        }
+        return $valor === '' ? null : $valor;
+    };
+    $sistema = $ambiente = $modulo = $tipoFalla = $mensajeError = $funcionalidad = $resultadoEsperado = null;
+
+    if ($tipoTicket === TIPO_TICKET_TECNICO) {
+        $sistema = $obligatorio('sistema', 'el sistema afectado', 150);
+        $ambiente = $texto('ambiente');
+        if (!in_array($ambiente, AMBIENTES_TICKET, true)) {
+            throw new InvalidArgumentException('Indica el ambiente: ' . implode(' o ', AMBIENTES_TICKET) . '.');
+        }
+        $tipoFalla = $texto('tipoFalla');
+        if (!in_array($tipoFalla, TIPOS_FALLA_TICKET, true)) {
+            throw new InvalidArgumentException('Elige el tipo de falla de la lista.');
+        }
+        $mensajeError = $opcional('mensajeError', 'el mensaje de error', 5000);
+    } elseif ($tipoTicket === TIPO_TICKET_FUNCIONAL) {
+        $sistema = $obligatorio('sistema', 'el sistema afectado', 150);
+        $modulo = $obligatorio('modulo', 'el módulo afectado', 150);
+        $funcionalidad = $obligatorio('funcionalidad', 'la funcionalidad involucrada', 150);
+        $resultadoEsperado = $obligatorio('resultadoEsperado', 'qué se esperaba obtener', 5000);
+    } else {
+        // Otro tipo activo que se agregue al catálogo: datos opcionales, como antes
+        $sistema = $opcional('sistema', 'el sistema', 150);
+        $ambiente = $opcional('ambiente', 'el ambiente', 100);
+        $modulo = $opcional('modulo', 'el módulo', 150);
     }
 
     $idPrioridad = idDeCatalogo($conexion, 'cat_prioridades_ticket', 'id_prioridad', $texto('prioridad'), 'prioridades');
-    $idTipo = idDeCatalogo($conexion, 'cat_tipos_ticket', 'id_tipo_ticket', $texto('tipoTicket'), 'tipos de ticket');
     $idPais = $texto('pais') !== '' ? idDeCatalogo($conexion, 'cat_paises', 'id_pais', $texto('pais'), 'países') : null;
     $idEstado = idEstadoPorNombre($conexion, 'Abierto');
 
@@ -90,13 +135,15 @@ try {
         $st = $conexion->prepare(
             'INSERT INTO tickets
                 (folio, titulo, descripcion_breve, id_cliente, solicitante_nombre, id_empleado_solicitante,
-                 id_tipo_ticket, id_prioridad, id_estado_ticket, id_pais, sistema, ambiente, modulo_afectado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 id_tipo_ticket, id_prioridad, id_estado_ticket, id_pais, sistema, ambiente, modulo_afectado,
+                 tipo_falla, mensaje_error, funcionalidad, resultado_esperado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $st->bind_param(
-            'sssisiiiiisss',
+            'sssisiiiiisssssss',
             $folioTemporal, $titulo, $descripcion, $idCliente, $solicitante, $idEmpleadoSolicitante,
-            $idTipo, $idPrioridad, $idEstado, $idPais, $sistema, $ambiente, $modulo
+            $idTipo, $idPrioridad, $idEstado, $idPais, $sistema, $ambiente, $modulo,
+            $tipoFalla, $mensajeError, $funcionalidad, $resultadoEsperado
         );
         $st->execute();
         $idTicket = (int)$conexion->insert_id;

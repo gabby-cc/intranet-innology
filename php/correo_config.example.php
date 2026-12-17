@@ -24,6 +24,11 @@ return [
     'url_intranet'      => '',
     'empresa'           => 'Innology Services',
     'direccion_empresa' => '',             // dirección de las oficinas: se propone en las citas presenciales
+    // Token secreto para ejecutar los recordatorios de tickets POR WEB (php/cron/recordatorios_tickets.php).
+    // Solo hace falta si el servidor no permite Cron Jobs por consola. Mínimo 32 caracteres; para generarlo:
+    //   php -r "echo bin2hex(random_bytes(32));"
+    // Vacío = el acceso por web queda bloqueado (lo recomendado si se usa el Cron Job por consola).
+    'cron_token'        => '',
 
     // La cuenta de arriba es la general: la usa Soporte.
     'cuentas_por_modulo' => [

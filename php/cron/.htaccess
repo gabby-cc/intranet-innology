@@ -1,2 +1,7 @@
-# Los procesos de esta carpeta solo se ejecutan desde la consola (Programador de tareas), nunca desde el navegador.
+# Los procesos de esta carpeta se ejecutan desde la consola (Cron Job / Programador de tareas).
+# Por web solo se deja pasar recordatorios_tickets.php, que además exige el token secreto 'cron_token'
+# de php/correo_config.php (sin token configurado lo rechaza siempre). Todo lo demás queda bloqueado.
 Require all denied
+<Files "recordatorios_tickets.php">
+    Require all granted
+</Files>

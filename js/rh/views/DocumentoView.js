@@ -1,4 +1,4 @@
-import { formatearFecha } from './TraineeView.js';
+import { formatearFecha } from './PersonalView.js';
 
 
 const $ = (id) => document.getElementById(id);
@@ -54,10 +54,8 @@ export class DocumentoView {
             estado: $('rh-doc-estado'),
         };
 
-        this.paneles = {
-            Trainee: $('exp-panel-documentos'),
-            JCF: $('exp-jcf-panel-documentos'),
-        };
+        // Pestaña "Documentos" del expediente de Personal (la misma para todos los tipos)
+        this.panelExpediente = $('exp-panel-documentos');
 
         this.inputArchivo?.addEventListener('change', () => {
             const archivo = this.inputArchivo.files[0];
@@ -90,23 +88,22 @@ export class DocumentoView {
     }
     alGuardar(cb) { this.btnGuardar?.addEventListener('click', cb); }
 
-        alClicPaneles(cb) {
-        Object.entries(this.paneles).forEach(([tipo, panel]) => {
-            panel?.addEventListener('click', (e) => {
-                const btn = e.target.closest('button[data-action]');
-                if (!btn) return;
-                if (btn.dataset.action === 'descargar-doc') {
-                    cb('descargar-doc', { id: Number(btn.dataset.id) });
-                } else if (btn.dataset.action === 'subir-doc') {
-                    cb('subir-doc', {
-                        tipo,
-                        candidatoId: Number(btn.dataset.candidato),
-                        nombre: panel.querySelector('[data-doc-nombre]').value.trim(),
-                        descripcion: panel.querySelector('[data-doc-descripcion]').value.trim(),
-                        archivo: panel.querySelector('[data-doc-archivo]').files[0] || null,
-                    });
-                }
-            });
+    alClicPaneles(cb) {
+        const panel = this.panelExpediente;
+        panel?.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            if (btn.dataset.action === 'descargar-doc') {
+                cb('descargar-doc', { id: Number(btn.dataset.id) });
+            } else if (btn.dataset.action === 'subir-doc') {
+                cb('subir-doc', {
+                    tipo: btn.dataset.tipo,
+                    candidatoId: Number(btn.dataset.candidato),
+                    nombre: panel.querySelector('[data-doc-nombre]').value.trim(),
+                    descripcion: panel.querySelector('[data-doc-descripcion]').value.trim(),
+                    archivo: panel.querySelector('[data-doc-archivo]').files[0] || null,
+                });
+            }
         });
     }
 
@@ -197,9 +194,9 @@ export class DocumentoView {
         this.btnGuardar.textContent = bloqueado ? 'Guardando…' : 'Guardar Plantilla';
     }
 
-        /* ---------- Pestaña de documentos en los expedientes ---------- */
+    /* ---------- Pestaña de documentos en los expedientes ---------- */
     renderPanel(tipo, candidatoId, documentos) {
-        const panel = this.paneles[tipo];
+        const panel = this.panelExpediente;
         if (!panel) return;
 
         const lista = documentos.length === 0
@@ -234,7 +231,7 @@ export class DocumentoView {
                     <label>Archivo *</label>
                     <input type="file" class="form-control" data-doc-archivo accept=".pdf,.doc,.docx">
                 </div>
-                <button class="btn-primary" data-action="subir-doc" data-candidato="${candidatoId}" style="width:auto; padding:10px 20px;">Subir documento</button>
+                <button class="btn-primary" data-action="subir-doc" data-tipo="${tipo}" data-candidato="${candidatoId}" style="width:auto; padding:10px 20px;">Subir documento</button>
             </div>
             <div class="card" style="padding: 24px;">
                 <h3 style="margin-bottom: 16px;">Documentos del expediente</h3>

@@ -537,6 +537,20 @@ select.select-inactivo { border-color: #DC2626 !important; color: #B91C1C; backg
 }
 .badge-type.trainee { background: #FFF0F2; color: var(--primary-red); }
 .badge-type.jcf { background: #E8F0FE; color: #1A73E8; }
+.badge-type.interno { background: #ECFDF5; color: #047857; }
+.badge-type.externo { background: #F5F3FF; color: #6D28D9; }
+
+/* Personal de RH (sql/022): cinco contadores, semáforo y avance de la proyección */
+.tickets-summary-grid.cinco { grid-template-columns: repeat(5, 1fr); }
+.semaforo { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; margin: 0 2px 0 6px; }
+td .semaforo { margin-left: 0; }
+.semaforo--verde { background: #10B981; }
+.semaforo--amarillo { background: #F59E0B; }
+.semaforo--rojo { background: #DC2626; }
+.barra-avance { height: 6px; max-width: 180px; background: #E5E7EB; border-radius: 999px; overflow: hidden; margin-top: 5px; }
+.barra-avance span { display: block; height: 100%; background: var(--primary-red); border-radius: 999px; }
+.proyeccion-meses { display: flex; flex-wrap: wrap; gap: 8px; }
+.proyeccion-mes { padding: 6px 12px; border-radius: 999px; background: #F3F4F6; border: 1px solid #E5E7EB; font-size: 0.85rem; }
 
 /* Estado Select (Solo cuando está en modo edición) */
 .status-select {

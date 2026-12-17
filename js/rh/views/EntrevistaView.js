@@ -1,4 +1,4 @@
-import { formatearFecha } from './TraineeView.js';
+import { formatearFecha } from './PersonalView.js';
 import { ESTATUS } from '../models/EntrevistaModel.js';
 import { CamposInvitacion, pintarEnvio } from '../../invitacionCorreo.js';
 
@@ -72,10 +72,10 @@ export class EntrevistaView {
         };
         this.inv = new CamposInvitacion('interview');   // correo, ubicación e información para el invitado
 
-        // Paneles "Entrevistas" de los expedientes
+        // Pestaña "Entrevistas" del expediente de Personal (la misma para Trainee y JCF)
         this.paneles = {
             Trainee: $('exp-panel-entrevistas'),
-            JCF: $('exp-jcf-panel-entrevistas'),
+            JCF: $('exp-panel-entrevistas'),
         };
 
         // El enlace solo se muestra si la entrevista es online
@@ -121,7 +121,8 @@ export class EntrevistaView {
         });
     }
     alClicPaneles(cb) {
-        Object.values(this.paneles).forEach((panel) => {
+        // Set: el mismo panel sirve a los dos tipos y solo debe escucharse una vez
+        new Set(Object.values(this.paneles)).forEach((panel) => {
             panel?.addEventListener('click', (e) => {
                 const btn = e.target.closest('button[data-action]');
                 if (!btn) return;

@@ -1,4 +1,4 @@
-import { formatearFecha } from './TraineeView.js';
+import { formatearFecha } from './PersonalView.js';
 import { fmtDur, minutosDe, estadoDe, esRetardo } from '../models/HorasModel.js';
 
 const $ = (id) => document.getElementById(id);

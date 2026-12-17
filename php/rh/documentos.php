@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 require_once __DIR__ . '/_storage.php';
+require_once __DIR__ . '/_personal.php';   // Personal de RH (sql/022)
 
 const TIPOS_PLANTILLA = ['Presentacion', 'Aceptacion', 'Liberacion', 'Otro'];
 const EXT_PLANTILLA = ['pdf', 'docx', 'txt', 'xlsx', 'pptx'];
@@ -58,7 +59,7 @@ try {
 
     $metodo = $_SERVER['REQUEST_METHOD'];
 
-    /* ---------- LISTAR: plantillas + CV de todos los candidatos ---------- */
+    /* ---------- LISTAR: plantillas + documentos de los expedientes de Personal ---------- */
     if ($metodo === 'GET') {
         $res = $conexion->query(
             'SELECT id_plantilla AS id, nombre_plantilla AS nombre, descripcion, tipo_documento AS tipo,
@@ -75,18 +76,16 @@ try {
 
         $res = $conexion->query(
             "SELECT c.id_documento_cv AS id,
-                    CASE WHEN c.id_trainee IS NOT NULL THEN 'Trainee' ELSE 'JCF' END AS tipo,
-                    COALESCE(c.id_trainee, c.id_pjcf) AS candidato_id,
-                    CASE WHEN c.id_trainee IS NOT NULL
-                         THEN CONCAT(t.nombre, ' ', t.apellidos)
-                         ELSE CONCAT(j.nombre, ' ', j.apellidos) END AS candidato_nombre,
-                                        c.nombre_documento AS nombre,
+                    ct.nombre AS tipo,
+                    c.id_personal AS candidato_id,
+                    " . sqlNombrePersonal() . " AS candidato_nombre,
+                    c.nombre_documento AS nombre,
                     c.descripcion,
                     c.nombre_archivo AS archivo,
                     DATE_FORMAT(c.fecha_carga, '%Y-%m-%d %H:%i') AS fecha
-             FROM documentos_cv c
-             LEFT JOIN trainees t ON t.id_trainee = c.id_trainee
-             LEFT JOIN pjcf j ON j.id_pjcf = c.id_pjcf
+             FROM documentos_personal c
+             INNER JOIN personal p ON p.id_personal = c.id_personal
+             INNER JOIN cat_tipos_personal ct ON ct.id_tipo_personal = p.id_tipo_personal
              ORDER BY c.fecha_carga DESC, c.id_documento_cv DESC"
         );
         $cvs = array_map(static function (array $f): array {
@@ -188,23 +187,19 @@ try {
             bitacora($conexion, 'plantillas_documento', 'UPDATE', $id, $activo ? 'Plantilla activada' : 'Plantilla desactivada');
             responder(200, ['ok' => true, 'data' => ['id' => $id]]);
 
-        /* ---------- SUBIR CV (cada subida es una versión nueva) ---------- */
+        /* ---------- SUBIR DOCUMENTO AL EXPEDIENTE (cualquier tipo de personal; cada subida es una versión nueva) ---------- */
         case 'subir_cv':
             $tipo = (string)($in['tipo'] ?? '');
             $candidatoId = (int)($in['candidato_id'] ?? 0);
-            if (!in_array($tipo, ['Trainee', 'JCF'], true) || $candidatoId <= 0) {
-                throw new InvalidArgumentException('Candidato no válido.');
+            $idTipo = tipoPersonalDe($tipo);
+            if ($idTipo === null || $candidatoId <= 0) {
+                throw new InvalidArgumentException('Persona no válida.');
             }
-            $st = $conexion->prepare($tipo === 'Trainee'
-                ? 'SELECT 1 FROM trainees WHERE id_trainee = ?'
-                : 'SELECT 1 FROM pjcf WHERE id_pjcf = ?');
-            $st->bind_param('i', $candidatoId);
-            $st->execute();
-            if ($st->get_result()->num_rows === 0) {
-                throw new InvalidArgumentException('El candidato no existe.');
+            if (!existePersonal($conexion, $candidatoId, $idTipo)) {
+                throw new InvalidArgumentException('La persona no existe.');
             }
 
-                        $nombreDoc = trim((string)($in['nombre'] ?? ''));
+            $nombreDoc = trim((string)($in['nombre'] ?? ''));
             $descripcion = trim((string)($in['descripcion'] ?? ''));
             if ($nombreDoc === '' || mb_strlen($nombreDoc) > 150) {
                 throw new InvalidArgumentException('El nombre del documento es obligatorio (máximo 150 caracteres).');
@@ -215,22 +210,20 @@ try {
             $descripcion = $descripcion === '' ? null : $descripcion;
 
             $arch = guardarArchivo($_FILES['archivo'] ?? null, EXT_CV, MAX_CV, 'cv');
-            $idTrainee = $tipo === 'Trainee' ? $candidatoId : null;
-            $idPjcf = $tipo === 'JCF' ? $candidatoId : null;
             $usuario = (int)$sesion['id'];
             try {
                 $st = $conexion->prepare(
-                                        'INSERT INTO documentos_cv (id_trainee, id_pjcf, nombre_documento, descripcion, nombre_archivo, ruta_archivo, id_usuario_carga)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO documentos_personal (id_personal, nombre_documento, descripcion, nombre_archivo, ruta_archivo, id_usuario_carga)
+                     VALUES (?, ?, ?, ?, ?, ?)'
                 );
-                $st->bind_param('iissssi', $idTrainee, $idPjcf, $nombreDoc, $descripcion, $arch['nombre'], $arch['ruta'], $usuario);
+                $st->bind_param('issssi', $candidatoId, $nombreDoc, $descripcion, $arch['nombre'], $arch['ruta'], $usuario);
                 $st->execute();
             } catch (Throwable $e) {
                 borrarArchivo($arch['ruta']);
                 throw $e;
             }
             $nuevoId = (int)$conexion->insert_id;
-            bitacora($conexion, 'documentos_cv', 'INSERT', $nuevoId, "Documento subido ({$tipo} #{$candidatoId}): {$nombreDoc}");
+            bitacora($conexion, 'documentos_personal', 'INSERT', $nuevoId, "Documento subido ({$tipo} #{$candidatoId}): {$nombreDoc}");
             responder(201, ['ok' => true, 'data' => ['id' => $nuevoId]]);
 
         default:

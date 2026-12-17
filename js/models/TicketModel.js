@@ -71,6 +71,7 @@ function aTicketUI(t, previo = null) {
         id: t.folio,                         // el folio (TK-0001) es el identificador que ve la interfaz
         idTicket: t.idTicket,                // id numérico de la base: lo piden los endpoints
         idResponsable: t.idResponsable ?? null,
+        interno: !!t.interno,                // ticket interno (sin cliente): no se le puede enviar el historial al cliente
         title: t.titulo,
         description: t.descripcion,
         category: t.modulo || t.sistema || t.tipoTicket,
@@ -91,6 +92,10 @@ function aTicketUI(t, previo = null) {
         sistema: t.sistema,
         ambiente: t.ambiente,
         modulo: t.modulo,
+        tipoFalla: t.tipoFalla || '',
+        mensajeError: t.mensajeError || '',
+        funcionalidad: t.funcionalidad || '',
+        resultadoEsperado: t.resultadoEsperado || '',
         contexto: '',
         medioRecepcion: 'Portal',
         enlaceExterno: '',
@@ -217,6 +222,38 @@ export class TicketModel {
         return data.consultores;
     }
 
+    /**
+     * Historial del ticket en PDF (php/tickets/historial_pdf.php). Devuelve { blob, nombre, hash }.
+     * El servidor decide qué versión toca (el cliente no ve notas internas) y registra la huella SHA-256.
+     */
+    async descargarHistorialPdf(folio) {
+        const ticket = this.getTicketById(folio);
+        if (!ticket) throw new Error(`El ticket ${folio} no está en la lista.`);
+        let respuesta;
+        try {
+            respuesta = await fetch(`php/tickets/historial_pdf.php?idTicket=${ticket.idTicket}`, { credentials: 'same-origin' });
+        } catch {
+            throw new Error('No se pudo conectar con el servidor.');
+        }
+        if (!respuesta.ok || !(respuesta.headers.get('Content-Type') || '').includes('application/pdf')) {
+            let mensaje = `No se pudo generar el PDF (error ${respuesta.status}).`;
+            try {
+                const json = await respuesta.json();
+                mensaje = (json.error || mensaje) + (json.detalle ? ` — ${json.detalle}` : '');
+            } catch { /* la respuesta no era JSON */ }
+            throw new Error(mensaje);
+        }
+        const nombre = /filename="([^"]+)"/.exec(respuesta.headers.get('Content-Disposition') || '')?.[1] || `Historial_${folio}.pdf`;
+        return { blob: await respuesta.blob(), nombre, hash: respuesta.headers.get('X-Huella-SHA256') || '' };
+    }
+
+    /** Envía el historial en PDF por correo. destinatario = 'administrador' | 'cliente' | 'consultor'. */
+    async enviarHistorialPdf(folio, destinatario) {
+        const ticket = this.getTicketById(folio);
+        if (!ticket) throw new Error(`El ticket ${folio} no está en la lista.`);
+        return api('historial_pdf.php', { method: 'POST', body: { idTicket: ticket.idTicket, destinatario } });
+    }
+
     /** Catálogos (tipos, prioridades, estados, países). */
     async catalogos() {
         return api('catalogos.php');
@@ -237,6 +274,11 @@ export class TicketModel {
                 modulo: extra.modulo,
                 sistema: extra.sistema,
                 ambiente: extra.ambiente,
+                // Técnico: tipo de falla y mensaje de error · Funcional: funcionalidad y qué se esperaba (sql/026)
+                tipoFalla: extra.tipoFalla,
+                mensajeError: extra.mensajeError,
+                funcionalidad: extra.funcionalidad,
+                resultadoEsperado: extra.resultadoEsperado,
                 aNombreDeCliente: !!extra.aNombreDeCliente,
                 empresa: extra.empresa,
                 solicitante: extra.solicitante   // por defecto, el usuario con sesión activa

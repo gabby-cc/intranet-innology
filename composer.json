@@ -1,0 +1,17 @@
+{
+    "name": "innology/intranet",
+    "description": "Intranet Innology Services. Librerías PHP de terceros (por ahora solo Dompdf, para el historial de tickets en PDF).",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "dompdf/dompdf": "^3.1"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

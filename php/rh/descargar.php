@@ -29,7 +29,7 @@ try {
     $id = (int)($_GET['id'] ?? 0);
 
     if ($tipo === 'cv') {
-        $st = $conexion->prepare('SELECT nombre_archivo, ruta_archivo FROM documentos_cv WHERE id_documento_cv = ?');
+        $st = $conexion->prepare('SELECT nombre_archivo, ruta_archivo FROM documentos_personal WHERE id_documento_cv = ?');
     } elseif ($tipo === 'plantilla') {
         $st = $conexion->prepare('SELECT nombre_archivo, ruta_archivo FROM plantillas_documento WHERE id_plantilla = ?');
     } else {

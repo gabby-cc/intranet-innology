@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Envío de correos por SMTP con los datos de la tabla `configuracion`:
+ * Envío de correos por SMTP (texto, HTML y archivos adjuntos) con los datos de la tabla `configuracion`:
  *   smtp_host, smtp_puerto, smtp_usuario, smtp_password  (y correo_empresa / empresa para el remitente)
  *
  * Si smtp_host está vacío no se envía nada (devuelve false) y la intranet sigue funcionando con los avisos de la campana.
@@ -78,9 +78,11 @@ function enviarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo): b
  * Igual que enviarCorreo (y opcionalmente con versión HTML), pero dice qué falló:
  * devuelve null si se envió, o un mensaje que se le puede mostrar al usuario.
  * $modulo = desde qué cuenta sale (ver configuracionCorreo).
+ * $adjuntos = archivos que van con el correo: [['nombre' => 'archivo.pdf', 'tipo' => 'application/pdf', 'contenido' => bytes], ...]
  */
-function intentarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo, ?string $html = null, ?string $modulo = null): ?string
-{
+function intentarCorreo(
+    mysqli $c, array $para, string $asunto, string $cuerpo, ?string $html = null, ?string $modulo = null, array $adjuntos = []
+): ?string {
     $conf = configuracionCorreo($c, $modulo);
     $host = $conf['smtp_host'] ?? '';
     $para = array_values(array_unique(array_filter($para, static fn($d): bool => (bool)filter_var($d, FILTER_VALIDATE_EMAIL))));
@@ -188,18 +190,41 @@ function intentarCorreo(mysqli $c, array $para, string $asunto, string $cuerpo, 
             'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . substr(strrchr($remitente, '@'), 1) . '>',
             'MIME-Version: 1.0',
         ];
+        // Cuerpo: texto solo, o texto + HTML (multipart/alternative). [cabecera Content-Type, contenido]
         if ($html === null) {
-            $cabeceras[] = 'Content-Type: text/plain; charset=UTF-8';
-            $cabeceras[] = 'Content-Transfer-Encoding: base64';
-            $contenido = $base64($cuerpo);
+            $tipoCuerpo = "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64";
+            $cuerpoMime = $base64($cuerpo);
         } else {
             $sep = 'innology_' . bin2hex(random_bytes(12));
-            $cabeceras[] = "Content-Type: multipart/alternative; boundary=\"{$sep}\"";
-            $contenido = '';
+            $tipoCuerpo = "Content-Type: multipart/alternative; boundary=\"{$sep}\"";
+            $cuerpoMime = '';
             foreach (['plain' => $cuerpo, 'html' => $html] as $formato => $t) {
-                $contenido .= "--{$sep}\r\nContent-Type: text/{$formato}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $base64($t) . "\r\n";
+                $cuerpoMime .= "--{$sep}\r\nContent-Type: text/{$formato}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $base64($t) . "\r\n";
             }
-            $contenido .= "--{$sep}--";
+            $cuerpoMime .= "--{$sep}--";
+        }
+
+        if ($adjuntos === []) {
+            $cabeceras[] = $tipoCuerpo;
+            $contenido = $cuerpoMime;
+        } else {
+            // Con archivos: multipart/mixed = el cuerpo de arriba + un bloque por archivo (en base64: nunca hay
+            // líneas que empiecen con "." que el servidor confunda con el fin del mensaje)
+            $sepMixto = 'innology_mixto_' . bin2hex(random_bytes(12));
+            $cabeceras[] = "Content-Type: multipart/mixed; boundary=\"{$sepMixto}\"";
+            $contenido = "--{$sepMixto}\r\n{$tipoCuerpo}\r\n\r\n{$cuerpoMime}\r\n";
+            foreach ($adjuntos as $adjunto) {
+                // El nombre del archivo solo con caracteres seguros (lo arma la intranet, pero se limpia igual)
+                $nombreArchivo = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)($adjunto['nombre'] ?? 'archivo')) ?: 'archivo';
+                $tipoArchivo = preg_match('#^[a-z]+/[a-z0-9.+-]+$#i', (string)($adjunto['tipo'] ?? ''))
+                    ? (string)$adjunto['tipo'] : 'application/octet-stream';
+                $contenido .= "--{$sepMixto}\r\n"
+                    . "Content-Type: {$tipoArchivo}; name=\"{$nombreArchivo}\"\r\n"
+                    . "Content-Disposition: attachment; filename=\"{$nombreArchivo}\"\r\n"
+                    . "Content-Transfer-Encoding: base64\r\n\r\n"
+                    . rtrim(chunk_split(base64_encode((string)($adjunto['contenido'] ?? '')), 76, "\r\n")) . "\r\n";
+            }
+            $contenido .= "--{$sepMixto}--";
         }
         $orden(implode("\r\n", $cabeceras) . "\r\n\r\n" . $contenido . "\r\n.", [250], '(mensaje)');
         @fwrite($sock, "QUIT\r\n");

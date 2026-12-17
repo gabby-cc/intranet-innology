@@ -8,13 +8,19 @@ declare(strict_types=1);
  *                    menos a quien lo creó. Lleva folio, cliente, tipo, prioridad, descripción y un enlace al ticket.
  *   - Ticket asignado / reasignado / escalado → solo al consultor que lo recibe, con los mismos datos y el enlace.
  *   - Recordatorio de ticket abierto → solo al consultor actual, cada N horas hábiles (ver _recordatorios_tickets.php).
+ *   - Historial del ticket en PDF → a quien se elija (administración, cliente o consultor), con el PDF adjunto
+ *     (ver php/tickets/_historial_pdf.php).
  *
- * Nunca rompe la operación principal: si el correo falla, solo queda en el log de PHP (el aviso de la campana sí llega).
- * Si la intranet no tiene cuenta de correo configurada, no se intenta enviar nada.
+ * Todos usan la misma plantilla (_plantilla_correo_ticket.php) y cada intento queda en la bitácora
+ * bitacora_correos_tickets (sql/020): exitoso o fallido, con el error. Un correo que ya salió bien no se vuelve a mandar.
+ *
+ * Nunca rompe la operación principal: si el correo falla se anota en la bitácora y en el log de PHP, y el ticket
+ * sigue su curso (el aviso de la campana sí llega).
  */
 
 require_once __DIR__ . '/../_correo.php';
 require_once __DIR__ . '/../_notificaciones.php';
+require_once __DIR__ . '/_plantilla_correo_ticket.php';
 
 /**
  * Dirección de la intranet para los enlaces de los correos, sin "/" al final.
@@ -43,44 +49,78 @@ function enlaceTicket(mysqli $c, string $folio): string
     return urlIntranet($c) . '/intranet.html#ticket=' . rawurlencode($folio);
 }
 
-/**
- * Arma el correo de un ticket. $filas = etiqueta => valor. Devuelve [texto plano, html].
- */
-function redactarCorreoTicket(mysqli $c, string $nombre, string $titulo, string $intro, array $filas, string $boton, string $url): array
-{
-    $h = static fn(?string $t): string => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
-    $empresa = (configuracionCorreo($c, 'soporte')['empresa'] ?? '') ?: 'Innology Services';
-
-    $texto = ($nombre !== '' ? "Hola, {$nombre}" : 'Hola') . ":\n\n{$intro}\n\n";
-    $tabla = '';
-    foreach ($filas as $etiqueta => $valor) {
-        $texto .= "{$etiqueta}: {$valor}\n";
-        $tabla .= '<tr><td style="padding:8px 12px 8px 0;color:#6B7280;vertical-align:top;white-space:nowrap;">' . $h($etiqueta)
-            . '</td><td style="padding:8px 0;color:#1F2937;font-weight:600;">' . nl2br($h($valor)) . '</td></tr>';
-    }
-    $texto .= "\n{$boton}: {$url}\n\nIntranet {$empresa}\n(Correo automático, no es necesario responder.)\n";
-
-    $html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"></head>'
-        . '<body style="margin:0;padding:24px;background:#F3F4F6;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1F2937;">'
-        . '<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:8px;border-top:5px solid #C8102E;padding:28px;">'
-        . '<h1 style="margin:0 0 16px;font-size:20px;color:#1F2937;">' . $h($titulo) . '</h1>'
-        . '<p style="margin:0 0 12px;">Hola' . ($nombre !== '' ? ', <strong>' . $h($nombre) . '</strong>' : '') . ':</p>'
-        . '<p style="margin:0 0 12px;">' . $h($intro) . '</p>'
-        . '<table style="border-collapse:collapse;width:100%;font-size:14px;margin:0 0 20px;">' . $tabla . '</table>'
-        . '<p style="margin:0 0 12px;"><a href="' . $h($url) . '" style="display:inline-block;background:#C8102E;color:#FFFFFF;text-decoration:none;'
-        . 'padding:12px 22px;border-radius:6px;font-weight:bold;">' . $h($boton) . '</a></p>'
-        . '<p style="margin:0 0 20px;font-size:12px;color:#6B7280;word-break:break-all;">Si el botón no funciona, copia este enlace: ' . $h($url) . '</p>'
-        . '<p style="margin:20px 0 0;font-size:12px;color:#6B7280;">Intranet ' . $h($empresa) . ' · Correo automático, no es necesario responder.</p>'
-        . '</div></body></html>';
-
-    return [$texto, $html];
-}
-
-/** ¿La intranet tiene cuenta de correo para Soporte? Si no, solo quedan los avisos de la campana. */
+/** ¿La intranet tiene cuenta de correo para Soporte? */
 function hayCorreoTickets(mysqli $c): bool
 {
     return (configuracionCorreo($c, 'soporte')['smtp_host'] ?? '') !== '';
 }
+
+/* ------------------------------------------------------------------ bitácora */
+
+/** ¿Ya salió bien este mismo correo? (mismo ticket, destinatario, tipo y clave) */
+function correoTicketYaEnviado(mysqli $c, int $idTicket, string $destinatario, string $tipo, string $clave): bool
+{
+    try {
+        $st = $c->prepare(
+            "SELECT 1 FROM bitacora_correos_tickets
+             WHERE id_ticket = ? AND tipo_notificacion = ? AND destinatario = ? AND clave = ? AND estado = 'exitoso' LIMIT 1"
+        );
+        $st->bind_param('isss', $idTicket, $tipo, $destinatario, $clave);
+        $st->execute();
+        return $st->get_result()->fetch_row() !== null;
+    } catch (Throwable $e) {
+        // Sin la tabla (falta sql/020) no se puede comprobar: se envía igual
+        error_log('[Innology] Bitácora de correos (consulta): ' . $e->getMessage());
+        return false;
+    }
+}
+
+/** Anota un intento de envío. Si no se puede anotar, solo queda en el log: el ticket sigue su curso. */
+function registrarCorreoTicket(
+    mysqli $c, int $idTicket, string $destinatario, string $tipo, string $clave, string $asunto, ?string $error
+): void {
+    try {
+        $estado = $error === null ? 'exitoso' : 'fallido';
+        $destinatario = mb_substr($destinatario, 0, 190);
+        $asunto = mb_substr($asunto, 0, 255);
+        $st = $c->prepare(
+            'INSERT INTO bitacora_correos_tickets
+                (id_ticket, destinatario, tipo_notificacion, clave, asunto, fecha_envio, estado, mensaje_error)
+             VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)'
+        );
+        $st->bind_param('issssss', $idTicket, $destinatario, $tipo, $clave, $asunto, $estado, $error);
+        $st->execute();
+    } catch (Throwable $e) {
+        error_log('[Innology] Bitácora de correos (registro): ' . $e->getMessage());
+    }
+}
+
+/**
+ * Envía UN correo de ticket y lo anota en la bitácora. Nunca lanza excepciones.
+ * Devuelve ['estado' => 'exitoso' | 'fallido' | 'duplicado', 'error' => ?string].
+ * 'duplicado' = ese mismo correo ya había salido bien antes: no se manda otra vez ni se anota.
+ * $adjuntos = archivos que van con el correo (ver intentarCorreo en php/_correo.php).
+ */
+function enviarCorreoTicket(
+    mysqli $c, int $idTicket, string $destinatario, string $tipo, string $clave, string $asunto, string $texto, string $html,
+    array $adjuntos = []
+): array {
+    if (correoTicketYaEnviado($c, $idTicket, $destinatario, $tipo, $clave)) {
+        return ['estado' => 'duplicado', 'error' => null];
+    }
+    try {
+        $error = intentarCorreo($c, [$destinatario], $asunto, $texto, $html, 'soporte', $adjuntos);
+    } catch (Throwable $e) {
+        $error = 'Error inesperado al enviar: ' . $e->getMessage();
+    }
+    registrarCorreoTicket($c, $idTicket, $destinatario, $tipo, $clave, $asunto, $error);
+    if ($error !== null) {
+        error_log("[Innology] Correo de ticket ({$tipo}, {$clave}) a {$destinatario}: {$error}");
+    }
+    return ['estado' => $error === null ? 'exitoso' : 'fallido', 'error' => $error];
+}
+
+/* ------------------------------------------------------------------ contenido */
 
 /** Datos del ticket que van en los correos (etiqueta => valor). $ticket = una fila de consultarTickets(). */
 function filasCorreoTicket(array $ticket): array
@@ -98,24 +138,58 @@ function filasCorreoTicket(array $ticket): array
     if ($ticket['pais'] !== '') {
         $filas['País'] = $ticket['pais'];
     }
-    return $filas + [
-        'Tipo'        => $ticket['tipoTicket'],
-        'Prioridad'   => $ticket['prioridad'],
-        'Descripción' => $descripcion,
+    $filas += [
+        'Tipo'      => $ticket['tipoTicket'],
+        'Prioridad' => $ticket['prioridad'],
     ];
+    // Datos propios del tipo (técnico o funcional, sql/026); solo los que tienen valor
+    $corto = static fn(string $t): string => mb_strlen($t) > 300 ? rtrim(mb_substr($t, 0, 300)) . '…' : $t;
+    foreach ([
+        'Sistema afectado'        => $ticket['sistema'],
+        'Ambiente'                => $ticket['ambiente'],
+        'Tipo de falla'           => $ticket['tipoFalla'] ?? '',
+        'Módulo afectado'         => $ticket['modulo'],
+        'Funcionalidad'           => $ticket['funcionalidad'] ?? '',
+    ] as $etiqueta => $valor) {
+        if (trim((string)$valor) !== '') {
+            $filas[$etiqueta] = (string)$valor;
+        }
+    }
+    $filas['Descripción'] = $descripcion;
+    if (trim($ticket['mensajeError'] ?? '') !== '') {
+        $filas['Mensaje de error'] = $corto(trim($ticket['mensajeError']));
+    }
+    if (trim($ticket['resultadoEsperado'] ?? '') !== '') {
+        $filas['Qué se esperaba'] = $corto(trim($ticket['resultadoEsperado']));
+    }
+    return $filas;
 }
+
+/** Arma un correo de ticket con la plantilla única. Devuelve [texto plano, html]. */
+function redactarCorreoTicket(
+    mysqli $c, string $tipo, string $nombre, string $titulo, string $intro, array $filas, string $boton, string $url
+): array {
+    return plantillaCorreoTicket([
+        'tipo'    => $tipo,
+        'empresa' => (configuracionCorreo($c, 'soporte')['empresa'] ?? '') ?: 'Innology Services',
+        'titulo'  => $titulo,
+        'nombre'  => $nombre,
+        'intro'   => $intro,
+        'filas'   => $filas,
+        'boton'   => $boton,
+        'url'     => $url,
+    ]);
+}
+
+/* ------------------------------------------------------------------ los tres avisos */
 
 /**
  * A. Ticket nuevo: correo a cada administrador activo (uno por persona), menos a quien lo creó.
- * $ticket = una fila de consultarTickets(). Devuelve cuántos se enviaron y cuántos fallaron.
+ * $ticket = una fila de consultarTickets(). Devuelve cuántos salieron, fallaron o ya se habían enviado.
  */
 function correoTicketNuevo(mysqli $c, array $ticket, ?array $excluir = null): array
 {
-    $resultado = ['enviados' => 0, 'errores' => 0];
-    if (!hayCorreoTickets($c)) {
-        return $resultado;   // sin cuenta de correo: solo queda el aviso de la campana
-    }
-
+    $resultado = ['exitoso' => 0, 'fallido' => 0, 'duplicado' => 0];
     $filas = filasCorreoTicket($ticket);
     $asunto = "Nuevo ticket {$ticket['folio']} ({$ticket['prioridad']}): {$ticket['titulo']}";
     $url = enlaceTicket($c, $ticket['folio']);
@@ -126,30 +200,25 @@ function correoTicketNuevo(mysqli $c, array $ticket, ?array $excluir = null): ar
             continue;   // quien lo creó ya lo sabe
         }
         $nombre = nombreEmpleado($admin['nombre'], $admin['apellido_paterno'], $admin['apellido_materno']);
-        [$texto, $html] = redactarCorreoTicket($c, $nombre, "Nuevo ticket {$ticket['folio']}", $intro, $filas, 'Abrir y asignar el ticket', $url);
-        $error = intentarCorreo($c, [(string)$admin['correo']], $asunto, $texto, $html, 'soporte');
-        if ($error === null) {
-            $resultado['enviados']++;
-        } else {
-            $resultado['errores']++;
-            error_log("[Innology] Correo de ticket nuevo {$ticket['folio']} a {$admin['correo']}: {$error}");
-        }
+        [$texto, $html] = redactarCorreoTicket(
+            $c, 'ticket_nuevo', $nombre, "Nuevo ticket {$ticket['folio']}", $intro, $filas, 'Abrir y asignar el ticket', $url
+        );
+        $r = enviarCorreoTicket($c, (int)$ticket['idTicket'], (string)$admin['correo'], 'ticket_nuevo', 'nuevo', $asunto, $texto, $html);
+        $resultado[$r['estado']]++;
     }
     return $resultado;
 }
 
 /**
  * B. Ticket asignado, reasignado o escalado: correo SOLO al consultor que lo recibe (el anterior ya no recibe
- * nada más de este ticket). Si quien asigna se lo asigna a sí mismo, no se le manda.
- * $ticket = el ticket ya actualizado (fila de consultarTickets()); $consultor = fila de consultorParaTicket().
- * Devuelve null si salió bien o no había que mandarlo, o el texto del error.
+ * nada más de este ticket). Si quien asigna se lo asigna a sí mismo, no se le manda (ni se anota).
+ * $ticket = el ticket ya actualizado (fila de consultarTickets()); $consultor = fila de consultorParaTicket();
+ * $idAsignacion = la fila de asignaciones_ticket de este movimiento (identifica el correo en la bitácora).
+ * Devuelve el resultado de enviarCorreoTicket(), o null si no había que mandarlo.
  */
 function correoTicketAsignado(
-    mysqli $c, array $ticket, array $consultor, bool $reasignado, bool $escalado, ?array $excluir = null
-): ?string {
-    if (!hayCorreoTickets($c)) {
-        return null;
-    }
+    mysqli $c, array $ticket, array $consultor, int $idAsignacion, bool $reasignado, bool $escalado, ?array $excluir = null
+): ?array {
     if ($excluir !== null && $excluir[0] === 'empleado' && (int)$excluir[1] === (int)$consultor['id_empleado']) {
         return null;
     }
@@ -162,25 +231,24 @@ function correoTicketAsignado(
     };
     $nombre = nombreEmpleado($consultor['nombre'], $consultor['apellido_paterno'], $consultor['apellido_materno']);
     [$texto, $html] = redactarCorreoTicket(
-        $c, $nombre, "Ticket {$folio} {$accion} a ti", $intro, filasCorreoTicket($ticket),
+        $c, 'asignacion', $nombre, "Ticket {$folio} {$accion} a ti", $intro, filasCorreoTicket($ticket),
         'Abrir el ticket', enlaceTicket($c, $folio)
     );
     $asunto = "Ticket {$folio} {$accion} ({$ticket['prioridad']}): {$ticket['titulo']}";
 
-    $error = intentarCorreo($c, [(string)$consultor['correo']], $asunto, $texto, $html, 'soporte');
-    if ($error !== null) {
-        error_log("[Innology] Correo de ticket {$accion} {$folio} a {$consultor['correo']}: {$error}");
-    }
-    return $error;
+    return enviarCorreoTicket(
+        $c, (int)$ticket['idTicket'], (string)$consultor['correo'], 'asignacion', "asignacion:{$idAsignacion}", $asunto, $texto, $html
+    );
 }
 
 /**
  * C. Recordatorio de ticket abierto (php/cron/recordatorios_tickets.php): solo al consultor actual.
- * $asignadoDesde = fecha de asignación ya formateada (o '' si no se conoce). Devuelve null si salió, o el error.
+ * $clave identifica este recordatorio en la bitácora ('recordatorio:<fecha de asignación>#<número>').
+ * $asignadoDesde = fecha de asignación ya formateada (o '' si no se conoce). Devuelve el resultado de enviarCorreoTicket().
  */
 function correoRecordatorioTicket(
-    mysqli $c, array $ticket, array $consultor, int $numero, string $asignadoDesde, float $cadaHoras
-): ?string {
+    mysqli $c, array $ticket, array $consultor, int $numero, string $clave, string $asignadoDesde, float $cadaHoras
+): array {
     $folio = $ticket['folio'];
     $cada = rtrim(rtrim(number_format($cadaHoras, 2, '.', ''), '0'), '.');
     $filas = filasCorreoTicket($ticket);
@@ -191,16 +259,12 @@ function correoRecordatorioTicket(
 
     $nombre = nombreEmpleado($consultor['nombre'], $consultor['apellido_paterno'], $consultor['apellido_materno']);
     [$texto, $html] = redactarCorreoTicket(
-        $c, $nombre, "Recordatorio: ticket {$folio} pendiente",
+        $c, 'recordatorio', $nombre, "Ticket {$folio} pendiente",
         "Este ticket sigue abierto y está asignado a ti (recordatorio n.º {$numero}). "
             . "Te lo recordaremos cada {$cada} " . ($cada === '1' ? 'hora hábil' : 'horas hábiles') . ' mientras no se cierre.',
         $filas, 'Abrir el ticket', enlaceTicket($c, $folio)
     );
     $asunto = "Recordatorio: ticket {$folio} ({$ticket['prioridad']}) sigue pendiente: {$ticket['titulo']}";
 
-    $error = intentarCorreo($c, [(string)$consultor['correo']], $asunto, $texto, $html, 'soporte');
-    if ($error !== null) {
-        error_log("[Innology] Recordatorio del ticket {$folio} a {$consultor['correo']}: {$error}");
-    }
-    return $error;
+    return enviarCorreoTicket($c, (int)$ticket['idTicket'], (string)$consultor['correo'], 'recordatorio', $clave, $asunto, $texto, $html);
 }

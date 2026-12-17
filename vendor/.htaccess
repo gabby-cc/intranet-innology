@@ -1,0 +1,2 @@
+# Librerías de terceros (Composer): solo las usa PHP desde el servidor, nunca se abren desde el navegador.
+Require all denied

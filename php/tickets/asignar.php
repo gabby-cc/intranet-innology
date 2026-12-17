@@ -42,7 +42,7 @@ try {
 
     $conexion->begin_transaction();
     try {
-        aplicarAsignacion($conexion, $sesion, $ticket, $idConsultor, $nombreNuevo, $observaciones !== '' ? $observaciones : null);
+        $idAsignacion = aplicarAsignacion($conexion, $sesion, $ticket, $idConsultor, $nombreNuevo, $observaciones !== '' ? $observaciones : null);
         $conexion->commit();
     } catch (Throwable $e) {
         $conexion->rollback();
@@ -58,7 +58,7 @@ try {
     $actualizado = ticketOFalla($conexion, $sesion, $idTicket);
     responderYSeguir(200, ['ok' => true, 'data' => detalleTicket($conexion, $sesion, $actualizado)]);
     try {
-        correoTicketAsignado($conexion, $actualizado, $consultor, ($ticket['idResponsable'] ?? null) !== null, false, destinoDeSesion($sesion));
+        correoTicketAsignado($conexion, $actualizado, $consultor, $idAsignacion, ($ticket['idResponsable'] ?? null) !== null, false, destinoDeSesion($sesion));
     } catch (Throwable $e) {
         error_log('[Innology] Correo de ticket asignado: ' . $e->getMessage());
     }

@@ -86,6 +86,15 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     const menuNoticias = document.querySelector('.menu-item[data-target="view-noticias"]');
     if (menuNoticias) menuNoticias.style.display = tieneNoticias ? 'flex' : 'none';
 
+    // Bitácora de correos de tickets: solo Administración (el servidor también lo valida)
+    const menuBitacora = document.querySelector('.menu-item[data-target="view-bitacora-correos"]');
+    if (menuBitacora) menuBitacora.style.display = esAdminTier ? 'flex' : 'none';
+
+    // Submenú "Administración" (Gestión de Usuarios y Gestión de Noticias): cada opción conserva su permiso
+    // de siempre; el submenú solo aparece si el usuario ve al menos una de ellas.
+    const grupoAdministracion = document.getElementById('grupo-menu-administracion');
+    if (grupoAdministracion) grupoAdministracion.style.display = (esAdminTier || tieneNoticias) ? '' : 'none';
+
     // Menú según los módulos del usuario. Documentos y Calendario los ve todo el mundo.
     const seccionRH = document.getElementById('titulo-rh')?.closest('.menu-section');
     if (seccionRH) seccionRH.style.display = tieneRH ? '' : 'none';
@@ -126,9 +135,13 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         sub.parentElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
 
+    // Pantallas que se unieron en "Personal" (sql/022): los avisos viejos que apuntan a ellas abren Personal
+    const VISTAS_ANTERIORES = { 'view-rh-trainees': 'view-rh-personal', 'view-rh-jcf': 'view-rh-personal', 'view-rh-expediente-jcf': 'view-rh-personal' };
+
     function switchView(targetId) {
+        targetId = VISTAS_ANTERIORES[targetId] || targetId;
         // Lo que no está en los módulos del usuario no se abre (el servidor también lo valida)
-        if ((targetId === 'view-dashboard' || targetId === 'view-reportes' || targetId === 'view-usuarios') && !esAdminTier) {
+        if ((targetId === 'view-dashboard' || targetId === 'view-reportes' || targetId === 'view-usuarios' || targetId === 'view-bitacora-correos') && !esAdminTier) {
             return;
         }
         if (targetId.startsWith('view-rh') && !tieneRH) {
@@ -164,6 +177,10 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         if (targetId === 'view-calendario' && typeof window.recargarReuniones === 'function') window.recargarReuniones();
         if (targetId === 'view-inicio' && typeof window.recargarInicio === 'function') window.recargarInicio();
         if (targetId === 'view-noticias' && typeof window.recargarGestionNoticias === 'function') window.recargarGestionNoticias();
+        if (targetId === 'view-bitacora-correos') {
+            if (typeof window.recargarBitacoraCorreos === 'function') window.recargarBitacoraCorreos();
+            else window.abrirBitacoraAlCargar = true;   // se abrió (p. ej. por el enlace #bitacora-correos) antes de que cargara
+        }
     }
     window.switchView = switchView;
 
@@ -245,6 +262,16 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     }
 
     new NotificationController();
+
+    if (document.getElementById('view-bitacora-correos') && esAdminTier) {
+        import('./controllers/BitacoraCorreosController.js')
+            .then(({ BitacoraCorreosController }) => {
+                const bitacora = new BitacoraCorreosController();
+                window.recargarBitacoraCorreos = () => bitacora.cargar();
+                if (window.abrirBitacoraAlCargar) bitacora.cargar();
+            })
+            .catch(error => console.warn('⚠️ Bitácora de correos no cargada:', error));
+    }
 
     if (document.getElementById('view-usuarios') && esAdminTier) {
         import('./controllers/UserController.js')
@@ -548,7 +575,10 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 valores.forEach(valor => select.add(new Option(valor, valor)));
                 if (predeterminado && valores.includes(predeterminado)) select.value = predeterminado;
             };
-            llenar('new-ticket-type', catalogos.tipos);
+            // Sin tipo elegido de entrada: el cliente debe decir si su ticket es técnico o funcional
+            llenar('new-ticket-type', catalogos.tipos, { vacio: { texto: 'Elige el tipo de ticket', valor: '' } });
+            llenar('new-ticket-ambiente', catalogos.ambientes || [], { vacio: { texto: 'Elige el ambiente', valor: '' } });
+            llenar('new-ticket-tipo-falla', catalogos.tiposFalla || [], { vacio: { texto: 'Elige el tipo de falla', valor: '' } });
             llenar('new-ticket-country', catalogos.paises, { vacio: { texto: 'Sin especificar', valor: '' } });
             llenar('new-ticket-priority', catalogos.prioridades, { predeterminado: 'Media' });
             llenar('filter-priority', catalogos.prioridades, { vacio: { texto: 'Todas las prioridades', valor: 'todas' } });
@@ -617,11 +647,32 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         solicitante.value = cliente ? cliente.nombre : '';
     });
 
+    // Campos del ticket según su tipo (sql/026): Técnico o Funcional. Los elementos con data-solo-tipo
+    // solo se ven con ese tipo; sistema afectado y descripción son de los dos.
+    const CAMPOS_TIPO_TICKET = ['new-ticket-sistema', 'new-ticket-ambiente', 'new-ticket-tipo-falla', 'new-ticket-modulo',
+        'new-ticket-funcionalidad', 'new-ticket-mensaje-error', 'new-ticket-resultado-esperado'];
+
+    function mostrarCamposTipoTicket() {
+        const tipo = document.getElementById('new-ticket-type')?.value || '';
+        const campos = document.getElementById('ticket-campos-tipo');
+        if (campos) campos.hidden = !tipo;
+        document.querySelectorAll('#ticket-modal [data-solo-tipo]').forEach(el => {
+            el.style.display = el.dataset.soloTipo === tipo ? '' : 'none';
+        });
+        const titulo = document.getElementById('ticket-campos-titulo');
+        if (titulo) titulo.textContent = tipo === 'Técnico' ? 'Datos del ticket técnico'
+            : tipo === 'Funcional' ? 'Datos del ticket funcional' : 'Datos del ticket';
+        const etiqueta = document.getElementById('new-ticket-description-label');
+        if (etiqueta) etiqueta.textContent = tipo === 'Funcional' ? 'Descripción del problema o solicitud *' : 'Descripción del problema *';
+    }
+    document.getElementById('new-ticket-type')?.addEventListener('change', mostrarCamposTipoTicket);
+
     function abrirModalTicket() {
         const modal = document.getElementById('ticket-modal');
         if (!modal || !puedeCrearTickets) return;
         document.getElementById('new-ticket-title').value = '';
         document.getElementById('new-ticket-description').value = '';
+        CAMPOS_TIPO_TICKET.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
         archivosTemporales = [];
         renderFilePreview();
 
@@ -639,6 +690,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         aplicarANombreDe();
 
         document.getElementById('new-ticket-type').selectedIndex = 0;
+        mostrarCamposTipoTicket();
         modal.classList.add('active');
     }
 
@@ -664,8 +716,28 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             const typeValue = document.getElementById('new-ticket-type').value;
             const empresaTicket = document.getElementById('new-ticket-empresa').value.trim();
 
-            if (title === '' || description === '') {
-                alert('Llena el asunto y la descripción');
+            const valor = (id) => (document.getElementById(id)?.value || '').trim();
+            const sistema = valor('new-ticket-sistema');
+            const ambiente = valor('new-ticket-ambiente');
+            const tipoFalla = valor('new-ticket-tipo-falla');
+            const modulo = valor('new-ticket-modulo');
+            const funcionalidad = valor('new-ticket-funcionalidad');
+            const mensajeError = valor('new-ticket-mensaje-error');
+            const resultadoEsperado = valor('new-ticket-resultado-esperado');
+
+            // Lo mismo valida php/tickets/crear.php
+            let faltante = null;
+            if (title === '') faltante = 'el asunto';
+            else if (!typeValue) faltante = 'el tipo de ticket (técnico o funcional)';
+            else if ((typeValue === 'Técnico' || typeValue === 'Funcional') && !sistema) faltante = 'el sistema afectado';
+            else if (typeValue === 'Técnico' && !ambiente) faltante = 'el ambiente (producción o pruebas)';
+            else if (typeValue === 'Técnico' && !tipoFalla) faltante = 'el tipo de falla';
+            else if (typeValue === 'Funcional' && !modulo) faltante = 'el módulo afectado';
+            else if (typeValue === 'Funcional' && !funcionalidad) faltante = 'la funcionalidad involucrada';
+            else if (description === '') faltante = typeValue === 'Funcional' ? 'la descripción del problema o solicitud' : 'la descripción del problema';
+            else if (typeValue === 'Funcional' && !resultadoEsperado) faltante = 'qué se esperaba obtener';
+            if (faltante) {
+                alert(`Falta ${faltante}.`);
                 return;
             }
             const aNombreDeCliente = ticketANombreDe() === 'cliente';
@@ -681,18 +753,21 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                 }
             }
 
-            // Módulo, sistema y ambiente son datos opcionales del ticket
-            const modulo = document.getElementById('new-ticket-modulo').value;
-            const sistema = document.getElementById('new-ticket-sistema').value.trim();
-            const ambiente = document.getElementById('new-ticket-ambiente').value;
             const category = modulo || sistema || typeValue;
+            const esTecnico = typeValue === 'Técnico';
+            const esFuncional = typeValue === 'Funcional';
 
+            // Solo se mandan los datos del tipo elegido (el servidor también descarta los del otro tipo)
             const extraData = {
                 tipoTicket: typeValue,
                 pais: document.getElementById('new-ticket-country').value,
-                modulo,
                 sistema,
-                ambiente,
+                ambiente: esFuncional ? '' : ambiente,
+                tipoFalla: esTecnico ? tipoFalla : '',
+                mensajeError: esTecnico ? mensajeError : '',
+                modulo: esTecnico ? '' : modulo,
+                funcionalidad: esFuncional ? funcionalidad : '',
+                resultadoEsperado: esFuncional ? resultadoEsperado : '',
                 // El servidor vuelve a decidir: el cliente siempre usa sus datos y el ticket propio del admin los suyos
                 aNombreDeCliente,
                 empresa: aNombreDeCliente ? empresaTicket : (currentUser.empresa || ''),
@@ -872,15 +947,14 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     window.recargarReuniones = recargarReuniones;
 
     // Datos de RH para el inicio (cumpleaños y entrevistas). Solo para quien tiene el módulo RH.
-    const datosRH = { trainees: [], jcf: [], entrevistas: [] };
+    const datosRH = { personal: [], entrevistas: [] };
 
     async function cargarDatosRH() {
         if (!tieneRH) return;
-        const [trainees, jcf, entrevistas] = await Promise.allSettled([
-            pedir('php/rh/trainees.php'), pedir('php/rh/jcf.php'), pedir('php/rh/entrevistas.php')
+        const [personal, entrevistas] = await Promise.allSettled([
+            pedir('php/rh/personal.php?activo=todos'), pedir('php/rh/entrevistas.php')
         ]);
-        if (trainees.status === 'fulfilled') datosRH.trainees = trainees.value || [];
-        if (jcf.status === 'fulfilled') datosRH.jcf = jcf.value || [];
+        if (personal.status === 'fulfilled') datosRH.personal = personal.value || [];
         if (entrevistas.status === 'fulfilled') datosRH.entrevistas = entrevistas.value || [];
     }
 
@@ -1100,13 +1174,11 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         const hoy = new Date();
         hoy.setHours(0, 0, 0, 0);
 
-        // Fechas de nacimiento: trainees y practicantes JCF (módulo RH). Los usuarios del directorio no la tienen.
+        // Fechas de nacimiento: Personal de RH (Trainees, JCF, internos y externos). Los usuarios del directorio no la tienen.
         // Los inactivos (sql/010) ya no aparecen.
         const activo = (p) => Number(p.activo ?? 1) === 1;
-        const candidatos = [
-            ...datosRH.trainees.filter(activo).map(t => ({ nombre: `${t.nombre} ${t.apellidos || ''}`.trim(), fecha: t.fecha_nacimiento })),
-            ...datosRH.jcf.filter(activo).map(j => ({ nombre: `${j.nombre} ${j.apellidos || ''}`.trim(), fecha: j.fecha_nacimiento }))
-        ];
+        const candidatos = datosRH.personal.filter(activo)
+            .map(p => ({ nombre: `${p.nombre} ${p.apellidos || ''}`.trim(), fecha: p.fecha_nacimiento }));
 
         // Una persona puede estar como Trainee y como JCF: se muestra una sola vez
         const vistos = new Set();
@@ -1407,15 +1479,15 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     // =============================================
     if (tieneRH && document.getElementById('view-rh-inicio')) {
         Promise.all([
-            import('./rh/controllers/TraineeController.js'),
-            import('./rh/controllers/JcfController.js'),
+            import('./rh/controllers/PersonalController.js'),
             import('./rh/controllers/EntrevistaController.js'),
             import('./rh/controllers/HorasController.js'),
             import('./rh/controllers/DocumentoController.js'),
             import('./rh/controllers/AsistenciaJcfController.js'),
             import('./rh/rangoRapido.js'),
-        ]).then(([{ TraineeController }, { JcfController }, { EntrevistaController }, { HorasController }, { DocumentoController }, { AsistenciaJcfController }, { conectarPantallaHoras }]) => {
+        ]).then(([{ PersonalController }, { EntrevistaController }, { HorasController }, { DocumentoController }, { AsistenciaJcfController }, { conectarPantallaHoras }]) => {
             conectarPantallaHoras();   // pestañas y botones de fechas de "Registro de Horas"
+            // Personal por tipo (sql/022). Los ids son id_personal, únicos entre todos los tipos.
             const trainees = [];
             const jcfData = [];
 
@@ -1457,29 +1529,19 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             // El botón "Subir plantilla" y los botones del modal los maneja DocumentoController/DocumentoView
             const rhDocumentos = new DocumentoController();
 
-            new TraineeController({
+            new PersonalController({
                 navegar: (vista) => { window.switchView(vista); },
-                alAbrirExpediente: (id) => {
-                    rhEntrevistas.mostrarEnExpediente('Trainee', id);
-                    rhHoras.mostrarEnExpediente(id);
-                    rhDocumentos.mostrarEnExpediente('Trainee', id);
+                // Cada tipo llena solo las pestañas que tiene su expediente
+                alAbrirExpediente: ({ id, tipo }) => {
+                    if (tipo === 'Trainee' || tipo === 'JCF') rhEntrevistas.mostrarEnExpediente(tipo, id);
+                    if (tipo === 'Trainee') rhHoras.mostrarEnExpediente(id);
+                    if (tipo === 'JCF') rhAsistencia.mostrarEnExpediente(id);
+                    rhDocumentos.mostrarEnExpediente(tipo, id);
                 },
                 alCambiar: (lista) => {
-                    trainees.splice(0, trainees.length, ...lista);
-                    datosRH.trainees = [...lista];   // para los cumpleaños del inicio
-                },
-            });
-
-            new JcfController({
-                navegar: (vista) => { window.switchView(vista); },
-                alAbrirExpediente: (id) => {
-                    rhEntrevistas.mostrarEnExpediente('JCF', id);
-                    rhDocumentos.mostrarEnExpediente('JCF', id);
-                    rhAsistencia.mostrarEnExpediente(id);
-                },
-                alCambiar: (lista) => {
-                    jcfData.splice(0, jcfData.length, ...lista);
-                    datosRH.jcf = [...lista];
+                    trainees.splice(0, trainees.length, ...lista.filter(p => p.tipo === 'Trainee'));
+                    jcfData.splice(0, jcfData.length, ...lista.filter(p => p.tipo === 'JCF'));
+                    datosRH.personal = [...lista];   // para los cumpleaños del inicio
                     rhAsistencia.pintarSemana();   // el resumen semanal lista a los jóvenes activos
                 },
             });

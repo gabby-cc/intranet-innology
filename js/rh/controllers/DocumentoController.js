@@ -125,7 +125,7 @@ export class DocumentoController {
             this.refrescar();
 
             window.dispatchEvent(new CustomEvent('rhAccion', {
-                detail: { mensaje: `Se ha subido un nuevo documento al expediente de un ${tipo}.`, tipo: 'documento' }
+                detail: { mensaje: `Se ha subido un nuevo documento al expediente de un ${tipo === 'JCF' ? 'joven JCF' : tipo}.`, tipo: 'documento' }
             }));
         } catch (e) {
             alert('No se pudo subir el documento: ' + e.message);

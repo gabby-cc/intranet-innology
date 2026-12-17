@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Sesión, permisos por rol y responder() compartidos (php/_auth.php y php/_comun.php)
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
+require_once __DIR__ . '/_personal.php';            // Personal de RH (sql/022)
 
 const MAX_REGISTROS_IMPORTACION = 5000;
 
@@ -66,10 +67,7 @@ function limpiarDatos(array $in): array
 
 function existeTrainee(mysqli $c, int $id): bool
 {
-    $st = $c->prepare('SELECT 1 FROM trainees WHERE id_trainee = ?');
-    $st->bind_param('i', $id);
-    $st->execute();
-    return $st->get_result()->num_rows > 0;
+    return existePersonal($c, $id, TIPO_TRAINEE);
 }
 
 function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
@@ -78,14 +76,14 @@ function bitacora(mysqli $c, string $accion, int $id, string $descripcion): void
         $u = usuarioActual();
         $idUsuario = $u !== null ? (int)$u['id'] : null;   // quién hizo el cambio
         $st = $c->prepare("INSERT INTO bitacora (tabla_afectada, id_registro, accion, descripcion, id_usuario)
-                           VALUES ('registro_horas_trainee', ?, ?, ?, ?)");
+                           VALUES ('horas_personal', ?, ?, ?, ?)");
         $st->bind_param('issi', $id, $accion, $descripcion, $idUsuario);
         $st->execute();
     } catch (Throwable $e) {
         error_log('[Innology] Bitácora: ' . $e->getMessage());
     }
     // Todo movimiento de RH le llega también a Administración (php/_notificaciones.php)
-    avisarMovimientoBitacora($c, 'RH', 'registro_horas_trainee', $descripcion);
+    avisarMovimientoBitacora($c, 'RH', 'horas_personal', $descripcion);
 }
 
 try {
@@ -98,9 +96,9 @@ try {
     if ($metodo === 'GET') {
         $res = $conexion->query(
             "SELECT h.id_registro_horas AS id,
-                    h.id_trainee AS trainee_id,
-                    CONCAT(t.nombre, ' ', t.apellidos) AS trainee_nombre,
-                    t.activo AS trainee_activo,
+                    h.id_personal AS trainee_id,
+                    " . sqlNombrePersonal() . " AS trainee_nombre,
+                    p.activo AS trainee_activo,
                     h.fecha_horas AS fecha,
                     TIME_FORMAT(h.hora_entrada, '%H:%i') AS entrada,
                     TIME_FORMAT(h.hora_salida, '%H:%i') AS salida,
@@ -117,10 +115,11 @@ try {
                          WHEN TIME_TO_SEC(h.hora_entrada) > TIME_TO_SEC(ht.hora_entrada) + ht.tolerancia_min * 60
                          THEN CEIL((TIME_TO_SEC(h.hora_entrada) - TIME_TO_SEC(ht.hora_entrada)) / 60)
                          ELSE 0 END AS retardo_min
-             FROM registro_horas_trainee h
-             INNER JOIN trainees t ON t.id_trainee = h.id_trainee
+             FROM horas_personal h
+             INNER JOIN personal p ON p.id_personal = h.id_personal
+             LEFT JOIN personal_trainee t ON t.id_personal = h.id_personal
              LEFT JOIN horarios_turno ht ON ht.turno = t.turno
-             ORDER BY h.fecha_horas DESC, t.nombre"
+             ORDER BY h.fecha_horas DESC, p.nombre"
         );
         $registros = array_map(static function (array $f): array {
             $f['id'] = (int)$f['id'];
@@ -134,20 +133,20 @@ try {
         }, $res->fetch_all(MYSQLI_ASSOC));
 
         $mapa = [];
-        $resMapa = $conexion->query('SELECT id_checador, id_trainee FROM trainees WHERE id_checador IS NOT NULL');
+        $resMapa = $conexion->query('SELECT id_checador, id_personal FROM personal_trainee WHERE id_checador IS NOT NULL');
         foreach ($resMapa->fetch_all(MYSQLI_ASSOC) as $fila) {
-            $mapa[(string)$fila['id_checador']] = (int)$fila['id_trainee'];
+            $mapa[(string)$fila['id_checador']] = (int)$fila['id_personal'];
         }
 
         // Lo mismo para los Jóvenes Construyendo el Futuro (sql/012)
         $mapaJcf = [];
-        foreach ($conexion->query('SELECT id_checador, id_pjcf FROM pjcf WHERE id_checador IS NOT NULL') as $fila) {
-            $mapaJcf[(string)$fila['id_checador']] = (int)$fila['id_pjcf'];
+        foreach ($conexion->query('SELECT id_checador, id_personal FROM personal_jcf WHERE id_checador IS NOT NULL') as $fila) {
+            $mapaJcf[(string)$fila['id_checador']] = (int)$fila['id_personal'];
         }
 
         $ultima = $conexion->query(
             "SELECT MAX(DATE(fecha_registro)) AS fecha, MAX(fecha_horas) AS hasta
-             FROM registro_horas_trainee WHERE origen = 'Checador'"
+             FROM horas_personal WHERE origen = 'Checador'"
         )->fetch_assoc();
 
         responder(200, ['ok' => true, 'data' => [
@@ -177,8 +176,8 @@ try {
             }
             $usuario = (int)$sesion['id'];
             $st = $conexion->prepare(
-                "INSERT INTO registro_horas_trainee
-                    (id_trainee, fecha_horas, hora_entrada, hora_salida, origen, observaciones, id_usuario_registro)
+                "INSERT INTO horas_personal
+                    (id_personal, fecha_horas, hora_entrada, hora_salida, origen, observaciones, id_usuario_registro)
                  VALUES (?, ?, ?, ?, 'Manual', ?, ?)"
             );
             $st->bind_param('issssi', $d['trainee_id'], $d['fecha'], $d['entrada'], $d['salida'], $d['observaciones'], $usuario);
@@ -194,7 +193,7 @@ try {
                 "SELECT TIME_FORMAT(hora_entrada, '%H:%i') AS entrada, TIME_FORMAT(hora_salida, '%H:%i') AS salida,
                         TIME_FORMAT(hora_entrada_original, '%H:%i') AS entrada_original,
                         TIME_FORMAT(hora_salida_original, '%H:%i') AS salida_original
-                 FROM registro_horas_trainee WHERE id_registro_horas = ?"
+                 FROM horas_personal WHERE id_registro_horas = ?"
             );
             $st->bind_param('i', $id);
             $st->execute();
@@ -218,8 +217,8 @@ try {
             }
 
             $st = $conexion->prepare(
-                'UPDATE registro_horas_trainee
-                 SET id_trainee = ?, fecha_horas = ?, hora_entrada = ?, hora_salida = ?,
+                'UPDATE horas_personal
+                 SET id_personal = ?, fecha_horas = ?, hora_entrada = ?, hora_salida = ?,
                      hora_entrada_original = ?, hora_salida_original = ?, observaciones = ?
                  WHERE id_registro_horas = ?'
             );
@@ -247,16 +246,15 @@ try {
                 throw new InvalidArgumentException('El archivo trae demasiados registros (máximo ' . MAX_REGISTROS_IMPORTACION . ').');
             }
 
-            $validos = array_column($conexion->query('SELECT id_trainee FROM trainees')->fetch_all(MYSQLI_ASSOC), 'id_trainee');
-            $validos = array_map('intval', $validos);
-            $validosJcf = array_map('intval', array_column($conexion->query('SELECT id_pjcf FROM pjcf')->fetch_all(MYSQLI_ASSOC), 'id_pjcf'));
+            $validos = idsPersonalDeTipo($conexion, TIPO_TRAINEE);
+            $validosJcf = idsPersonalDeTipo($conexion, TIPO_JCF);
             $usuario = (int)$sesion['id'];
 
             $conexion->begin_transaction();
             try {
                 // 1) Recordar qué ID del checador es cada Trainee
-                $libera = $conexion->prepare('UPDATE trainees SET id_checador = NULL WHERE id_checador = ? AND id_trainee <> ?');
-                $asigna = $conexion->prepare('UPDATE trainees SET id_checador = ? WHERE id_trainee = ?');
+                $libera = $conexion->prepare('UPDATE personal_trainee SET id_checador = NULL WHERE id_checador = ? AND id_personal <> ?');
+                $asigna = $conexion->prepare('UPDATE personal_trainee SET id_checador = ? WHERE id_personal = ?');
                 foreach ($mapa as $item) {
                     $idChecador = trim((string)($item['id_checador'] ?? ''));
                     $traineeId = (int)($item['trainee_id'] ?? 0);
@@ -271,8 +269,8 @@ try {
 
                 // 2) Insertar las marcas; los días que ya existen se omiten
                 $st = $conexion->prepare(
-                    "INSERT INTO registro_horas_trainee
-                        (id_trainee, fecha_horas, hora_entrada, hora_salida,
+                    "INSERT INTO horas_personal
+                        (id_personal, fecha_horas, hora_entrada, hora_salida,
                          hora_entrada_original, hora_salida_original, origen, observaciones, id_usuario_registro)
                      VALUES (?, ?, ?, ?, ?, ?, 'Checador', ?, ?)
                      ON DUPLICATE KEY UPDATE id_registro_horas = id_registro_horas"
@@ -300,8 +298,8 @@ try {
                 }
 
                 // 3) Jóvenes JCF: recordar su ID del checador y guardar su asistencia
-                $libera = $conexion->prepare('UPDATE pjcf SET id_checador = NULL WHERE id_checador = ? AND id_pjcf <> ?');
-                $asigna = $conexion->prepare('UPDATE pjcf SET id_checador = ? WHERE id_pjcf = ?');
+                $libera = $conexion->prepare('UPDATE personal_jcf SET id_checador = NULL WHERE id_checador = ? AND id_personal <> ?');
+                $asigna = $conexion->prepare('UPDATE personal_jcf SET id_checador = ? WHERE id_personal = ?');
                 foreach ($mapaJcf as $item) {
                     $idChecador = trim((string)($item['id_checador'] ?? ''));
                     $jovenId = (int)($item['joven_id'] ?? 0);
@@ -316,7 +314,7 @@ try {
 
                 // Los días que ya tenían asistencia (p. ej. del pase de lista) se respetan
                 $st = $conexion->prepare(
-                    "INSERT INTO asistencia_jcf (id_pjcf, fecha, asistencia, hora_entrada, observaciones, id_usuario_registro)
+                    "INSERT INTO asistencia_personal (id_personal, fecha, asistencia, hora_entrada, observaciones, id_usuario_registro)
                      VALUES (?, ?, 'Asistio', ?, 'Importado del checador', ?)
                      ON DUPLICATE KEY UPDATE id_asistencia = id_asistencia"
                 );
