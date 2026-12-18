@@ -47,7 +47,7 @@ try {
             if ($estado !== ESTADO_BORRADOR) {
                 throw new LogicException("Este contrato ya está «{$estado}»: solo se envía un contrato en borrador.");
             }
-            if (documentosContrato($conexion, $idContrato) === []) {
+            if (documentoPrincipal($conexion, $idContrato) === null) {
                 throw new LogicException('El contrato no tiene su PDF: no se puede enviar.');
             }
             $st = $conexion->prepare('SELECT estatus FROM clientes WHERE id_cliente = ?');

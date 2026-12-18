@@ -9,6 +9,9 @@ declare(strict_types=1);
  * y se guarda una copia del PDF con la hoja de firma al final (el original no se toca); su huella SHA-256 queda
  * en el historial. Después se avisa a quienes tienen el módulo Contratos (campana + correo) y se le manda al
  * cliente su copia firmada por correo.
+ *
+ * Si Google Drive no entrega el PDF original, no se firma (no habría constancia de qué se firmó). Si lo que falla es
+ * subir la copia firmada, la firma vale igual: la copia se queda en el hosting y se pasa a Drive desde el Panel.
  */
 
 require_once __DIR__ . '/_contratos.php';
@@ -18,6 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $rutaFirmado = null;
+$alm = null;
+$tmpOriginal = null;
 try {
     require_once __DIR__ . '/../conexion.php';
     $sesion = requerirSesion();
@@ -39,19 +44,41 @@ try {
     $ip = filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '';
     $ahora = date('Y-m-d H:i:s');
 
-    // PDF que se firmó: el más reciente del contrato
-    $st = $conexion->prepare('SELECT nombre_archivo, ruta_local FROM documentos WHERE id_contrato = ? ORDER BY fecha_subida DESC, id_documento DESC LIMIT 1');
-    $st->bind_param('i', $idContrato);
-    $st->execute();
-    $docOriginal = $st->get_result()->fetch_assoc() ?: null;
+    // PDF que se firmó: la versión más reciente del contrato
+    set_time_limit(180);
+    $docOriginal = documentoPrincipal($conexion, $idContrato);
+    $bytesOriginal = $docOriginal !== null ? contenidoDocumento($conexion, $docOriginal) : null;
+    if ($bytesOriginal !== null) {
+        $tmpOriginal = (string)tempnam(sys_get_temp_dir(), 'contrato');
+        file_put_contents($tmpOriginal, $bytesOriginal);
+        unset($bytesOriginal);
+    }
 
     // La copia firmada se arma antes de guardar nada; si falla, la firma se registra igual (sin copia)
     $firmado = null;
     try {
-        $firmado = generarPdfFirmado($contrato, $docOriginal, $png, $ip, $ahora);
+        $firmado = generarPdfFirmado($contrato, $docOriginal, $tmpOriginal, $png, $ip, $ahora);
         $rutaFirmado = $firmado['ruta'];
     } catch (Throwable $e) {
         error_log('[Innology] Contrato ' . $contrato['folio'] . ': no se pudo generar el PDF firmado: ' . $e->getMessage());
+    } finally {
+        if ($tmpOriginal !== null) {
+            @unlink($tmpOriginal);
+        }
+    }
+    if ($firmado !== null) {
+        $rutaPdf = (string)rutaSegura($firmado['ruta']);
+        $enHosting = [
+            'estado' => DOC_LOCAL, 'ruta' => $firmado['ruta'], 'temporal' => null, 'extension' => 'pdf', 'mime' => 'application/pdf',
+            'tamano' => (int)filesize($rutaPdf), 'sha256' => $firmado['hash'], 'driveId' => null, 'carpetaId' => null,
+        ];
+        try {
+            $alm = almacenarDocumento($conexion, $firmado['ruta'], "{$contrato['folio']} - {$firmado['nombre']}", $contrato['idCliente'],
+                (int)substr($contrato['fechaCreacion'], 0, 4));
+        } catch (Throwable $e) {
+            error_log('[Innology] Contrato ' . $contrato['folio'] . ': la copia firmada se quedó en el hosting: ' . $e->getMessage());
+            $alm = $enHosting;
+        }
     }
 
     $conexion->begin_transaction();
@@ -78,9 +105,7 @@ try {
 
         $comentario = "Firmado electrónicamente por {$sesion['nombre']}" . ($ip !== '' ? " desde la IP {$ip}" : '') . '.';
         if ($firmado !== null) {
-            $st = $conexion->prepare('INSERT INTO documentos (id_contrato, nombre_archivo, ruta_local, fecha_subida) VALUES (?, ?, ?, NOW())');
-            $st->bind_param('iss', $idContrato, $firmado['nombre'], $firmado['ruta']);
-            $st->execute();
+            registrarDocumento($conexion, $idContrato, $idCliente, $firmado['completo'] ? TIPO_FIRMADO : TIPO_CONSTANCIA, $firmado['nombre'], $alm, $sesion);
             $comentario .= ($firmado['completo'] ? ' Se generó el PDF firmado' : ' Se generó la constancia de firma')
                 . " (huella SHA-256: {$firmado['hash']}).";
         } else {
@@ -94,6 +119,18 @@ try {
     }
     $rutaFirmado = null;   // ya quedó registrado: no se borra
 
+    // Los correos necesitan el PDF: si ya está en Drive, se lee antes de quitar la copia del hosting
+    $adjuntos = [];
+    if ($firmado !== null) {
+        $ruta = rutaSegura($firmado['ruta']);
+        if ($ruta !== null && filesize($ruta) <= 15 * 1024 * 1024) {
+            $adjuntos[] = ['nombre' => $firmado['nombre'], 'tipo' => 'application/pdf', 'contenido' => (string)file_get_contents($ruta)];
+        }
+        if ($alm['temporal'] !== null) {
+            borrarArchivo($alm['temporal']);
+        }
+    }
+
     $contrato = contratoOFalla($conexion, $sesion, $idContrato);
     $responsables = empleadosConModulo($conexion, MOD_CONTRATOS);
     notificar($conexion, array_map(static fn(array $f): array => ['empleado', (int)$f['id_empleado']], $responsables),
@@ -102,19 +139,12 @@ try {
     // El cliente recibe la respuesta ya; los correos (con el PDF adjunto) salen después
     responderYSeguir(200, ['ok' => true, 'data' => [
         'contrato'   => $contrato,
-        'documentos' => documentosContrato($conexion, $idContrato),
+        'documentos' => documentosContrato($conexion, $sesion, $contrato),
         'firma'      => firmaContrato($conexion, $idContrato),
         'historial'  => historialContrato($conexion, $idContrato),
         'pdfFirmado' => $firmado !== null,
     ]]);
 
-    $adjuntos = [];
-    if ($firmado !== null) {
-        $ruta = rutaSegura($firmado['ruta']);
-        if ($ruta !== null && filesize($ruta) <= 15 * 1024 * 1024) {
-            $adjuntos[] = ['nombre' => $firmado['nombre'], 'tipo' => 'application/pdf', 'contenido' => (string)file_get_contents($ruta)];
-        }
-    }
     $filas = filasCorreoContrato($contrato);
     unset($filas['Fecha límite']);
     $filas['Firmado'] = date('d/m/Y H:i', strtotime($ahora));
@@ -138,19 +168,10 @@ try {
     );
     exit;
 
-} catch (InvalidArgumentException $e) {
-    if ($rutaFirmado !== null) {
-        borrarArchivo($rutaFirmado);
-    }
-    responder(422, ['ok' => false, 'error' => $e->getMessage()]);
-} catch (LogicException $e) {
-    if ($rutaFirmado !== null) {
-        borrarArchivo($rutaFirmado);
-    }
-    responder(409, ['ok' => false, 'error' => $e->getMessage()]);
 } catch (Throwable $e) {
     if ($rutaFirmado !== null) {
+        deshacerEnDrive($conexion, $alm);
         borrarArchivo($rutaFirmado);
     }
-    errorInterno($e, 'contratos/firmar.php');
+    responderErrorContratos($e, 'contratos/firmar.php');
 }

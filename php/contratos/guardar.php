@@ -7,6 +7,7 @@ declare(strict_types=1);
  *
  * Crea el contrato en "Borrador" con folio consecutivo por año (CT-2026-0007). El cliente todavía no lo ve:
  * aparece en su lista cuando se le envía (accion.php).
+ * El PDF se sube primero a Google Drive (Cliente/Año); si la subida falla, el contrato no se crea.
  */
 
 require_once __DIR__ . '/_contratos.php';
@@ -16,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $rutaGuardada = null;
+$alm = null;
 try {
     require_once __DIR__ . '/../conexion.php';
     $sesion = requerirSesion();
@@ -51,6 +53,9 @@ try {
     $info = guardarArchivo($archivos[0] ?? null, ['pdf'], MAX_PDF_CONTRATO, CARPETA_CONTRATOS);
     $rutaGuardada = $info['ruta'];
 
+    set_time_limit(180);
+    $alm = almacenarDocumento($conexion, $info['ruta'], $info['nombre'], $idCliente, (int)date('Y'));
+
     $idEmpleado = (int)$sesion['id'];
     $idBorrador = idEstadoContrato($conexion, ESTADO_BORRADOR);
 
@@ -75,10 +80,7 @@ try {
         $st->execute();
         $idContrato = (int)$conexion->insert_id;
 
-        $st = $conexion->prepare('INSERT INTO documentos (id_contrato, nombre_archivo, ruta_local, fecha_subida) VALUES (?, ?, ?, NOW())');
-        $st->bind_param('iss', $idContrato, $info['nombre'], $info['ruta']);
-        $st->execute();
-
+        registrarDocumento($conexion, $idContrato, $idCliente, TIPO_CONTRATO, $info['nombre'], $alm, $sesion);
         registrarHistorialContrato($conexion, $idContrato, null, ESTADO_BORRADOR, "Contrato creado por {$sesion['nombre']}.");
         $conexion->commit();
     } catch (Throwable $e) {
@@ -86,19 +88,18 @@ try {
         throw $e;
     }
     $rutaGuardada = null;   // ya quedó registrado: no se borra
+    if ($alm['temporal'] !== null) {
+        borrarArchivo($alm['temporal']);   // ya está en Drive
+    }
 
     bitacoraSistema($conexion, 'contratos', $idContrato, 'INSERT', "Contrato {$folio} creado", $idEmpleado);
 
     responder(201, ['ok' => true, 'data' => ['contrato' => contratoOFalla($conexion, $sesion, $idContrato)]]);
 
-} catch (InvalidArgumentException $e) {
-    if ($rutaGuardada !== null) {
-        borrarArchivo($rutaGuardada);
-    }
-    responder(422, ['ok' => false, 'error' => $e->getMessage()]);
 } catch (Throwable $e) {
     if ($rutaGuardada !== null) {
+        deshacerEnDrive($conexion, $alm);
         borrarArchivo($rutaGuardada);
     }
-    errorInterno($e, 'contratos/guardar.php');
+    responderErrorContratos($e, 'contratos/guardar.php');
 }

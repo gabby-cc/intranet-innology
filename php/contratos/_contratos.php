@@ -12,7 +12,8 @@ declare(strict_types=1);
  *   - Al firmar se genera una copia del PDF con una hoja de firma al final (el PDF original no se toca) y se avisa
  *     por la campana y por correo.
  *
- * Los PDF viven en /storage/contratos (el navegador no los abre directo: pasan por archivo.php, que revisa el permiso).
+ * Los documentos viven en Google Drive (ver _drive.php y _documentos.php) o, si este entorno no lo tiene configurado, en
+ * /storage/contratos. El navegador nunca los abre directo: pasan por archivo.php, que revisa el permiso.
  * Los contratos del sistema anterior guardaban la ruta "uploads/contratos/<archivo>": se buscan en /storage/contratos.
  */
 
@@ -20,6 +21,7 @@ require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';
 require_once __DIR__ . '/../rh/_storage.php';                 // guardar y entregar archivos de /storage
 require_once __DIR__ . '/../tickets/_correo_tickets.php';     // urlIntranet() y la plantilla de correo
+require_once __DIR__ . '/_documentos.php';                    // dónde se guardan los documentos (Google Drive)
 
 const ESTADO_BORRADOR  = 'Borrador';
 const ESTADO_ENVIADO   = 'Enviado';
@@ -54,6 +56,21 @@ function exigirNivelContratos(array $sesion, string ...$niveles): string
         responder(403, ['ok' => false, 'error' => 'No tienes permiso para esta acción.']);
     }
     return $nivel;
+}
+
+/** Respuesta de error de los endpoints de Contratos: datos mal (422), no se puede en ese estado (409), Drive (503). */
+function responderErrorContratos(Throwable $e, string $contexto): never
+{
+    $codigo = match (true) {
+        $e instanceof InvalidArgumentException => 422,
+        $e instanceof LogicException           => 409,
+        $e instanceof ErrorDrive               => 503,
+        default                                => null,
+    };
+    if ($codigo === null) {
+        errorInterno($e, $contexto);
+    }
+    responder($codigo, ['ok' => false, 'error' => $e->getMessage()]);
 }
 
 /* ------------------------------------------------------------------ consultas */
@@ -165,19 +182,26 @@ function cambiarEstadoContrato(mysqli $c, array $contrato, string $nuevo, string
     registrarHistorialContrato($c, (int)$contrato['id'], $contrato['estado'], $nuevo, $comentario);
 }
 
-/** Documentos del contrato (el más reciente primero: si ya se firmó, es la copia firmada). */
-function documentosContrato(mysqli $c, int $idContrato): array
+/** Documentos vigentes del contrato: primero el contrato (el más reciente: si ya se firmó, la copia firmada) y luego los anexos. */
+function documentosContrato(mysqli $c, array $sesion, array $contrato): array
 {
+    $esAdmin = nivelContratos($sesion) === 'admin';
     $st = $c->prepare(
-        'SELECT id_documento, nombre_archivo, fecha_subida FROM documentos WHERE id_contrato = ? ORDER BY fecha_subida DESC, id_documento DESC'
+        "SELECT id_documento, nombre_archivo, tipo_documento, extension, tamano_bytes, fecha_subida FROM documentos
+         WHERE id_contrato = ? AND estado <> 'Eliminado'
+         ORDER BY tipo_documento = 'Anexo', fecha_subida DESC, id_documento DESC"
     );
-    $st->bind_param('i', $idContrato);
+    $st->bind_param('i', $contrato['id']);
     $st->execute();
     return array_map(static fn(array $f): array => [
-        'id'     => (int)$f['id_documento'],
-        'nombre' => (string)$f['nombre_archivo'],
-        'fecha'  => (string)$f['fecha_subida'],
-        'url'    => 'php/contratos/archivo.php?id=' . (int)$f['id_documento'],
+        'id'            => (int)$f['id_documento'],
+        'nombre'        => (string)$f['nombre_archivo'],
+        'tipo'          => (string)$f['tipo_documento'],
+        'tamano'        => $f['tamano_bytes'] !== null ? (int)$f['tamano_bytes'] : null,
+        'fecha'         => (string)$f['fecha_subida'],
+        'url'           => 'php/contratos/archivo.php?id=' . (int)$f['id_documento'],
+        'seVe'          => in_array($f['extension'], ['pdf', 'png', 'jpg', 'jpeg'], true),   // el navegador lo puede mostrar
+        'puedeEliminar' => $esAdmin && puedeEliminarDocumento($contrato, (string)$f['tipo_documento']),
     ], $st->get_result()->fetch_all(MYSQLI_ASSOC));
 }
 
@@ -265,14 +289,14 @@ function textoPdf(string $t): string
  * Si el PDF original no se puede leer (algunos PDF modernos usan una compresión que FPDI no abre), se genera
  * solo la hoja de firma como "constancia". El PDF original nunca se modifica.
  *
+ * $rutaOriginal = archivo en disco del PDF original (null si ya no existe).
  * Devuelve ['ruta' => ruta en /storage, 'nombre' => nombre para descargar, 'completo' => bool, 'hash' => sha256].
  * Lanza excepción si no se pudo generar nada (la firma igual queda registrada).
  */
-function generarPdfFirmado(array $contrato, ?array $docOriginal, string $png, string $ip, string $fechaFirma): array
+function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOriginal, string $png, string $ip, string $fechaFirma): array
 {
     require_once __DIR__ . '/../../vendor/autoload.php';
 
-    $rutaOriginal = $docOriginal !== null ? rutaSegura(rutaDocumentoContrato((string)$docOriginal['ruta_local'])) : null;
     $hashOriginal = $rutaOriginal !== null && is_file($rutaOriginal) ? hash_file('sha256', $rutaOriginal) : '';
 
     // La firma se acomoda en un recuadro de 102 × 40 mm sin deformarla

@@ -36,7 +36,7 @@ try {
 
     responder(200, ['ok' => true, 'data' => [
         'contrato'   => $contrato,
-        'documentos' => documentosContrato($conexion, $idContrato),
+        'documentos' => documentosContrato($conexion, $sesion, $contrato),
         'firma'      => firmaContrato($conexion, $idContrato),
         'historial'  => historialContrato($conexion, $idContrato),
     ]]);

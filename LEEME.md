@@ -35,6 +35,7 @@
    - `sql/027_huellas_pdf_tickets.sql` → **obligatorio** para el historial en PDF: tabla `huellas_pdf_tickets` (huellas SHA-256).
    - `sql/028_contratos_juridico.sql` → **obligatorio**: el módulo Contratos solo para Administrador y Jurídico.
    - `sql/029_horas_por_turno.sql` → horas al día de cada turno, para la fecha de término de los Trainees.
+   - `sql/030_contratos_google_drive.sql` → **obligatorio**: documentos de contratos en Google Drive (sin él no se abren los contratos).
    - Todos se pueden volver a ejecutar sin dañar nada: no borran ni sobrescriben datos.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
@@ -244,7 +245,7 @@ Administración, puede editarla. Las reuniones se agendan con al menos un día d
 ## Contratos
 
 Menú **Contratos** (`php/contratos/`, `js/controllers/ContratosController.js`). Usa las tablas que ya existían en la base
-(`contratos`, `estados_contrato`, `documentos`, `firmas`, `historial_contratos`); el único script es el de permisos, `sql/028`.
+(`contratos`, `estados_contrato`, `documentos`, `firmas`, `historial_contratos`); los scripts son el de permisos (`sql/028`) y el de Google Drive (`sql/030`).
 
 - **Quién:** solo los roles **Administrador** y **Jurídico** tienen el módulo **Contratos** (`sql/028_contratos_juridico.sql`;
   los demás roles no ven el menú y `php/contratos/` les responde 403). Ellos ven todos, crean, envían y cancelan. Cada **cliente** ve los suyos en **Mis contratos** (nunca los borradores) y los firma.
@@ -263,10 +264,64 @@ Menú **Contratos** (`php/contratos/`, `js/controllers/ContratosController.js`).
 - **Avisos:** al enviar, campana y correo al cliente con el enlace `intranet.html#contrato=CT-…`. Al firmar, campana y correo
   (con el PDF firmado adjunto) a quienes tienen el módulo Contratos, y correo al cliente con su copia. Si el correo falla,
   el contrato sigue su curso. Salen de la cuenta general (`php/correo_config.php`) con la plantilla de los tickets.
-- **Archivos:** `/storage/contratos` (el navegador no los abre directo; `php/contratos/archivo.php` revisa el permiso).
+- **Archivos:** Google Drive (ver abajo) o, si el entorno no lo tiene configurado, `/storage/contratos`. El navegador no los abre
+  directo: `php/contratos/archivo.php` revisa el permiso.
   **Contratos del sistema anterior:** sus PDF estaban en `uploads/contratos/` del otro sitio. Para que se puedan abrir,
   copia esos archivos (con el mismo nombre) a `storage/contratos/`. Sus firmas se ven igual porque están en la base.
-- **Librerías:** FPDI + FPDF (Composer, ya incluidas en `vendor/`). No necesitan la extensión GD.
+- **Librerías:** FPDI + FPDF y Google API Client (Composer, ya incluidas en `vendor/`). No necesitan la extensión GD.
+
+### Documentos en Google Drive
+
+Los archivos se guardan en el Drive de **una cuenta de la empresa**, en `Contratos Innology / Cliente / Año / archivo` (el año es
+el del contrato). La base solo guarda los datos y los ID (`documentos`, `drive_carpetas`). Código: `php/contratos/_drive.php`
+(conexión) y `_documentos.php` (guardar, leer, eliminar).
+
+**1. Google Cloud** (https://console.cloud.google.com, con la cuenta de la empresa)
+
+1. Crear un proyecto y, en *APIs y servicios > Biblioteca*, habilitar **Google Drive API**.
+2. *Pantalla de consentimiento*: tipo **Interno** si la cuenta es de Google Workspace. Con una cuenta de Gmail normal es
+   *Externo*, y hay que **publicar la aplicación**: en modo de prueba Google cancela la autorización cada 7 días.
+   Permiso (scope): solo `.../auth/drive.file`.
+3. *Credenciales > Crear > ID de cliente de OAuth*, tipo **Aplicación web**. URI de redirección autorizados:
+   - Local: `http://localhost/intranet-innology/php/contratos/drive_callback.php`
+   - Producción: `https://<dominio>/<carpeta, si hay>/php/contratos/drive_callback.php`
+
+   Lo más seguro es un ID de cliente para local y otro para producción.
+
+**2. Configuración de cada entorno.** Crear la carpeta `innology-privado` **fuera** de la pública y copiar ahí
+`php/google_drive.example.php` con el nombre `google_drive.php`:
+
+| Entorno | Ruta |
+|---|---|
+| XAMPP | `C:\xampp\innology-privado\google_drive.php` (junto a `htdocs`) |
+| Hostinger | `domains/<dominio>/innology-privado/google_drive.php` (junto a `public_html`) |
+
+| Valor | Qué es |
+|---|---|
+| `entorno` | `local` o `produccion`. Cada uno solo toca los archivos que él mismo subió |
+| `client_id`, `client_secret` | Los del ID de cliente de OAuth |
+| `redirect_uri` | Idéntica a la registrada en Google Cloud |
+| `cuenta_empresa` | Única cuenta con la que se puede autorizar |
+| `carpeta_principal` | Nombre de la carpeta principal. En local conviene otro, p. ej. `Contratos Innology (pruebas)` |
+| `carpeta_principal_id` | Normalmente vacío. Solo sirve una carpeta creada por la intranet, no una hecha a mano |
+
+La intranet encuentra la carpeta sola. Si tuviera que estar en otro lugar: `const RUTA_PRIVADA = '...';` en `php/conexion.php`.
+PHP necesita permiso de escritura en ella: ahí guarda el token, cifrado (`google_drive_token.dat`), y lo renueva solo.
+
+**3. Autorizar.** Como administrador: *Contratos > Panel de contratos > Almacenamiento de documentos > Autorizar cuenta*, entrar
+con la cuenta de la empresa y aceptar. Después, **Probar conexión** sube, consulta, descarga y borra un archivo de prueba.
+
+**Cómo se comporta**
+
+- Sin configurar, los contratos se guardan en el hosting como antes. Configurado, Drive es obligatorio: si la subida falla, no se
+  registra nada; si falla la base, el archivo se borra de Drive. `php php/cron/drive_huerfanos.php` muestra los que hubieran
+  quedado sin registrar (con `--aplicar` van a la papelera).
+- Al firmar, si Drive no entrega el PDF original no se firma; si solo falla subir la copia firmada, la firma vale y la copia se
+  queda en el hosting hasta usar **Pasarlos a Drive** en el panel (también sube los anteriores; la copia del hosting se conserva).
+- Si alguien cambia un archivo directamente en Drive, la intranet lo detecta por su huella SHA-256 y no lo entrega.
+- **Eliminar** (solo el módulo Contratos): cualquier documento en Borrador o Cancelado; si ya se envió, solo los anexos; firmado,
+  ninguno. Va a la papelera de Drive (30 días) y el registro queda como `Eliminado`.
+- Los archivos son privados: nunca se crean enlaces, y si la carpeta se comparte con "cualquiera con el enlace" no se sube nada.
 
 ## Documentos
 

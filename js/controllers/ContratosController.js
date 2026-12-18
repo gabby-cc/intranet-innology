@@ -1,4 +1,4 @@
-import { pedir, esc, fechaSQL } from '../servidor.js';
+import { pedir, esc, fechaSQL, tamanoLegible } from '../servidor.js';
 
 /*
  * Contratos. Los datos y los permisos los da php/contratos/:
@@ -19,6 +19,7 @@ const VOLVER_A = {
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const MAX_PDF = 10 * 1024 * 1024;   // lo mismo valida php/contratos/guardar.php
+const ACEPTA_ANEXO = '.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';   // lo mismo valida php/contratos/adjuntar.php
 
 /** "2026-08-09" → "09 ago 2026" */
 function fecha(sql) {
@@ -58,6 +59,8 @@ export class ContratosController {
         this.conectarFirma();
         this.conectarCancelar();
         this.conectarClientes();
+        this.conectarDocumentos();
+        this.conectarDrive();
     }
 
     /** main.js lo llama al entrar a cualquier pantalla de Contratos (también la que abrió el enlace #contratos-…). */
@@ -66,6 +69,7 @@ export class ContratosController {
         if (nuevo) this.prepararNuevo();   // el formulario se ve al instante; la lista de clientes se completa al llegar
         await this.cargar();
         if (nuevo) this.llenarClientesNuevo();
+        if (vista === 'view-contratos-panel') this.cargarDrive();
     }
 
     vistaActiva() {
@@ -346,7 +350,18 @@ export class ContratosController {
         mostrar('btn-reenviar-contrato', this.esAdmin && ct.pendiente);
         mostrar('btn-cancelar-contrato', this.esAdmin && !['Firmado', 'Cancelado'].includes(ct.estado));
 
-        // Documentos: el más reciente primero (si ya se firmó, es la copia firmada) y se muestra en el visor
+        // Adjuntar: el PDF del contrato solo se cambia en borrador; los anexos, mientras no esté cancelado
+        const adjuntar = document.getElementById('dc-adjuntar');
+        if (adjuntar) {
+            adjuntar.style.display = this.esAdmin && ct.estado !== 'Cancelado' ? 'flex' : 'none';
+            document.getElementById('dc-adjuntar-tipo').innerHTML = '<option value="Anexo">Anexo</option>'
+                + (ct.estado === 'Borrador' ? '<option value="Contrato">Nueva versión del contrato</option>' : '');
+            const archivo = document.getElementById('dc-adjuntar-archivo');
+            archivo.value = '';
+            archivo.accept = ACEPTA_ANEXO;
+        }
+
+        // Documentos: primero el contrato más reciente (si ya se firmó, es la copia firmada), que se muestra en el visor
         const lista = document.getElementById('dc-documentos');
         if (lista) {
             lista.innerHTML = documentos.length === 0
@@ -355,18 +370,22 @@ export class ContratosController {
                     <li style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F3F4F6; flex-wrap: wrap;">
                         <span style="font-size: 0.9rem; word-break: break-word; min-width: 0;">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="#DC2626" style="vertical-align: -3px;"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13z"/></svg>
-                            ${esc(d.nombre)}${i === 0 && documentos.length > 1 ? ' <span style="font-size: 0.75rem; color: #047857; font-weight: 600;">(más reciente)</span>' : ''}
-                            <span style="display: block; font-size: 0.75rem; color: #9CA3AF;">${esc(fechaHora(d.fecha))}</span>
+                            ${esc(d.nombre)}${i === 0 && documentos.length > 1 && d.tipo !== 'Anexo' ? ' <span style="font-size: 0.75rem; color: #047857; font-weight: 600;">(más reciente)</span>' : ''}
+                            <span style="display: block; font-size: 0.75rem; color: #6B7280;">${esc(d.tipo)} · ${esc(fechaHora(d.fecha))}${d.tamano ? ' · ' + esc(tamanoLegible(d.tamano)) : ''}</span>
                         </span>
-                        <span style="display: flex; gap: 8px;">
-                            <a href="${esc(d.url)}&ver=1" target="_blank" rel="noopener" class="btn-secondary" style="width: auto; padding: 6px 12px; text-decoration: none; font-size: 0.85rem;">Ver</a>
+                        <span style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            ${d.seVe ? `<a href="${esc(d.url)}&ver=1" target="_blank" rel="noopener" class="btn-secondary" style="width: auto; padding: 6px 12px; text-decoration: none; font-size: 0.85rem;">Ver</a>` : ''}
                             <a href="${esc(d.url)}" class="btn-secondary" style="width: auto; padding: 6px 12px; text-decoration: none; font-size: 0.85rem;">Descargar</a>
+                            ${this.esAdmin ? `<button type="button" class="btn-secondary" data-detalles="${Number(d.id)}" style="width: auto; padding: 6px 12px; font-size: 0.85rem;">Detalles</button>` : ''}
+                            ${d.puedeEliminar ? `<button type="button" class="btn-secondary" data-eliminar="${Number(d.id)}" data-nombre="${esc(d.nombre)}" style="width: auto; padding: 6px 12px; font-size: 0.85rem; color: #B91C1C;">Eliminar</button>` : ''}
                         </span>
+                        <div data-info="${Number(d.id)}" hidden style="flex-basis: 100%; font-size: 0.82rem; color: #374151; background: #F9FAFB; border-radius: 6px; padding: 10px 12px; word-break: break-word;"></div>
                     </li>`).join('');
         }
         const visor = document.getElementById('dc-visor');
         if (visor) {
-            const url = documentos[0] ? `${documentos[0].url}&ver=1` : '';
+            const principal = documentos.find(d => d.tipo !== 'Anexo' && d.seVe);
+            const url = principal ? `${principal.url}&ver=1` : '';
             if (visor.dataset.url !== url) {
                 visor.dataset.url = url;
                 visor.src = url || 'about:blank';
@@ -398,6 +417,168 @@ export class ContratosController {
                         ${h.comentario ? `<div style="margin-top: 3px; word-break: break-word;">${esc(h.comentario)}</div>` : ''}
                     </li>`).join('');
         }
+    }
+
+    /* ------------------------------------------------------------ documentos */
+
+    conectarDocumentos() {
+        if (!this.esAdmin) return;
+        document.getElementById('dc-documentos')?.addEventListener('click', (e) => {
+            const boton = e.target.closest('button');
+            if (boton?.dataset.detalles) this.verDetallesDocumento(boton.dataset.detalles, boton);
+            else if (boton?.dataset.eliminar) this.eliminarDocumento(boton);
+        });
+        document.getElementById('dc-adjuntar-tipo')?.addEventListener('change', (e) => {
+            document.getElementById('dc-adjuntar-archivo').accept = e.target.value === 'Contrato' ? '.pdf' : ACEPTA_ANEXO;
+        });
+        document.getElementById('btn-adjuntar-documento')?.addEventListener('click', (e) => this.adjuntarDocumento(e.currentTarget));
+    }
+
+    async adjuntarDocumento(boton) {
+        const campo = document.getElementById('dc-adjuntar-archivo');
+        const archivo = campo.files[0];
+        if (!archivo) { alert('Selecciona el documento.'); return; }
+        if (archivo.size > MAX_PDF) { alert('El documento pesa más de 10 MB.'); return; }
+        const formData = new FormData();
+        formData.append('id', this.actual.id);
+        formData.append('tipo', document.getElementById('dc-adjuntar-tipo').value);
+        formData.append('archivo', archivo);
+        boton.disabled = true;
+        boton.textContent = 'Subiendo…';
+        try {
+            this.pintarDetalle(await pedir('php/contratos/adjuntar.php', { formData }));
+            alert(`✅ Se guardó «${archivo.name}».`);
+        } catch (error) {
+            alert('No se pudo guardar el documento: ' + error.message);
+        } finally {
+            boton.disabled = false;
+            boton.textContent = 'Adjuntar';
+        }
+    }
+
+    async verDetallesDocumento(id, boton) {
+        const caja = document.querySelector(`#dc-documentos [data-info="${Number(id)}"]`);
+        if (!caja) return;
+        if (!caja.hidden) { caja.hidden = true; return; }
+        boton.disabled = true;
+        try {
+            const d = await pedir(`php/contratos/documento.php?id=${Number(id)}`);
+            const filas = [
+                ['Cliente', d.cliente], ['Tipo', d.tipo], ['Formato', d.extension ? '.' + d.extension : '—'],
+                ['Tamaño', d.tamano !== null ? tamanoLegible(d.tamano) : '—'], ['Subido', fechaHora(d.fecha)], ['Subido por', d.subidoPor],
+                ['Guardado en', d.ubicacion + (d.enDrive ? ` (${d.enDrive})` : '')],
+            ];
+            if (d.sha256) filas.push(['Huella SHA-256', d.sha256]);
+            caja.innerHTML = filas.map(([k, v]) => `<div><span style="color: #6B7280;">${esc(k)}:</span> ${esc(v)}</div>`).join('');
+            caja.hidden = false;
+        } catch (error) {
+            alert('No se pudieron consultar los detalles: ' + error.message);
+        } finally {
+            boton.disabled = false;
+        }
+    }
+
+    async eliminarDocumento(boton) {
+        if (!confirm(`¿Eliminar «${boton.dataset.nombre}»?\nYa no se podrá ver ni descargar desde la intranet.`)) return;
+        boton.disabled = true;
+        try {
+            this.pintarDetalle(await pedir('php/contratos/documento.php', { method: 'POST', body: { id: Number(boton.dataset.eliminar), accion: 'eliminar' } }));
+        } catch (error) {
+            alert('No se pudo eliminar: ' + error.message);
+            boton.disabled = false;
+        }
+    }
+
+    /** Documentos de todos los contratos del cliente abierto (Clientes → detalle). */
+    async cargarDocumentosCliente(idCliente) {
+        const ul = document.getElementById('cc-documentos');
+        if (!ul) return;
+        let html;
+        try {
+            const docs = await pedir(`php/contratos/documento.php?cliente=${Number(idCliente)}`);
+            html = docs.length === 0 ? '<li style="color: #9CA3AF;">Sin documentos.</li>' : docs.map(d => `
+                <li style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F3F4F6; flex-wrap: wrap;">
+                    <span style="font-size: 0.9rem; word-break: break-word; min-width: 0;">${esc(d.nombre)}
+                        <span style="display: block; font-size: 0.75rem; color: #6B7280;">${esc(d.folio)} · ${esc(d.tipo)} · ${esc(fechaHora(d.fecha))}</span></span>
+                    <a href="${esc(d.url)}" class="btn-secondary" style="width: auto; padding: 6px 12px; text-decoration: none; font-size: 0.85rem;">Descargar</a>
+                </li>`).join('');
+        } catch (error) {
+            html = `<li style="color: #B91C1C;">${esc(error.message)}</li>`;
+        }
+        if (Number(idCliente) === Number(this.clienteActual)) ul.innerHTML = html;   // pudo abrir otro cliente mientras tanto
+    }
+
+    /* ------------------------------------------------------------ Google Drive (Panel) */
+
+    conectarDrive() {
+        if (!this.esAdmin) return;
+        document.getElementById('panel-ct-drive')?.addEventListener('click', (e) => {
+            const boton = e.target.closest('button[data-drive]');
+            if (boton) this.accionDrive(boton.dataset.drive, boton);
+        });
+    }
+
+    async cargarDrive() {
+        const caja = document.getElementById('panel-ct-drive');
+        if (!caja || !this.esAdmin) return;
+        let d;
+        try {
+            d = await pedir('php/contratos/drive.php');
+        } catch (error) {
+            caja.innerHTML = `<p style="color: #B91C1C; margin: 0;">${esc(error.message)}</p>`;
+            return;
+        }
+        const p = (texto, color = '#374151') => `<p style="margin: 0 0 10px; color: ${color}; word-break: break-word;">${texto}</p>`;
+        const boton = (accion, texto, clase = 'btn-secondary') =>
+            `<button type="button" class="${clase}" data-drive="${accion}" style="width: auto; padding: 6px 12px; font-size: 0.85rem;">${texto}</button>`;
+        let html;
+        const botones = [];
+        if (!d.configurado) {
+            html = p('Los documentos se guardan en el <strong>hosting</strong>. Google Drive no está configurado.');
+            if (d.falta) html += p('Falta: ' + esc(d.falta.join(', ')) + '.', '#6B7280');
+        } else if (!d.autorizado) {
+            html = p('⚠️ <strong>Falta autorizar Google Drive.</strong> Mientras tanto no se pueden guardar ni abrir documentos en Drive.', '#B45309')
+                + p('Cuenta: ' + esc(d.cuenta), '#6B7280');
+            if (d.puedeAdministrar) botones.push(boton('conectar', 'Autorizar cuenta', 'btn-primary'));
+        } else {
+            html = p('✅ <strong>Google Drive conectado</strong>', '#047857')
+                + p(`Cuenta: ${esc(d.cuenta)}<br>Carpeta: ${esc(d.carpeta)}${d.entorno === 'produccion' ? '' : ' · entorno ' + esc(d.entorno)}`, '#6B7280');
+            if (d.porPasar > 0) html += p(`${Number(d.porPasar)} documento(s) siguen en el hosting.`);
+            if (d.puedeAdministrar) {
+                if (d.porPasar > 0) botones.push(boton('pasar', 'Pasarlos a Drive'));
+                botones.push(boton('probar', 'Probar conexión'), boton('desconectar', 'Desconectar'));
+            }
+        }
+        caja.innerHTML = html + `<div style="display: flex; gap: 8px; flex-wrap: wrap;">${botones.join('')}</div>`;
+    }
+
+    async accionDrive(accion, boton) {
+        if (accion === 'desconectar' && !confirm('¿Desconectar Google Drive?\nLos archivos se quedan en Drive, pero no se podrán guardar ni abrir documentos hasta volver a autorizar la cuenta.')) return;
+        if (accion === 'pasar' && !confirm('¿Subir a Google Drive los documentos que están en el hosting?\nLa copia del hosting se conserva como respaldo.')) return;
+        const enviar = () => pedir('php/contratos/drive.php', { method: 'POST', body: { accion } });
+        boton.disabled = true;
+        try {
+            if (accion === 'conectar') {
+                window.location.href = (await enviar()).url;
+                return;
+            }
+            if (accion === 'pasar') {
+                let total = 0;
+                let r;
+                do {
+                    r = await enviar();   // de 5 en 5, para no pasar del tiempo límite del servidor
+                    total += r.pasados;
+                    boton.textContent = `Faltan ${r.pendientes}…`;
+                } while (r.pasados > 0 && r.pendientes > 0);
+                alert(`✅ ${total} documento(s) ya están en Google Drive.`);
+            } else {
+                await enviar();
+                if (accion === 'probar') alert('✅ Google Drive funciona: se subió, consultó, descargó y borró un archivo de prueba.');
+            }
+        } catch (error) {
+            alert('No se pudo completar: ' + error.message);
+        }
+        this.cargarDrive();
     }
 
     async accion(cuerpo, boton) {
@@ -601,6 +782,7 @@ export class ContratosController {
         if (!this.cliente(id)) return;
         this.clienteActual = Number(id);
         this.pintarCliente();
+        this.cargarDocumentosCliente(id);
         window.switchView('view-contratos-cliente');
     }
 

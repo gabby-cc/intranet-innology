@@ -343,7 +343,12 @@ if (!isset($errorConexion) && isset($conexion)) {
             $hayFpdi = is_file(__DIR__ . '/../../vendor/setasign/fpdi/src/Fpdi.php');
             // PDF registrados que no están en /storage (p. ej. los del sistema anterior que no se han copiado)
             $sinArchivo = 0;
-            foreach ($conexion->query('SELECT ruta_local FROM documentos')->fetch_all(MYSQLI_ASSOC) as $doc) {
+            $faltaDrive = columnasFaltantes($conexion, 'documentos', ['estado', 'tipo_documento', 'sha256', 'drive_carpeta_id']);
+            if ($faltaDrive !== []) {
+                anotar('Documentos de contratos', 'error', 'Ejecuta sql/030_contratos_google_drive.sql: sin él no se abren los contratos.');
+            }
+            $soloHosting = $faltaDrive === [] ? " WHERE estado = 'Local'" : '';   // los demás están en Google Drive
+            foreach ($conexion->query('SELECT ruta_local FROM documentos' . $soloHosting)->fetch_all(MYSQLI_ASSOC) as $doc) {
                 $ruta = str_replace('\\', '/', (string)$doc['ruta_local']);
                 $ruta = str_starts_with($ruta, 'contratos/') ? $ruta : 'contratos/' . basename($ruta);
                 if (!is_file(__DIR__ . '/../../storage/' . $ruta)) {
