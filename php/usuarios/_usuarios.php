@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 require_once __DIR__ . '/../_auth.php';
+require_once __DIR__ . '/../_duplicados.php';       // aviso "Ya existe un registro con estos mismos datos"
 
 const ROL_CLIENTE = 'Solicitante';
 const CLAVE_MINIMA = 8;
@@ -183,23 +184,44 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
     return $usuarios;
 }
 
-/** ¿Ya existe ese correo en empleados o en clientes? (el login busca en las dos, no puede repetirse). */
-function correoEnUso(mysqli $c, string $correo, ?string $tipoExcluir = null, ?int $idExcluir = null): bool
+/**
+ * Nombre de quien ya tiene ese correo en empleados o en clientes, o null si está libre
+ * (el login busca en las dos tablas, no puede repetirse).
+ */
+function correoEnUso(mysqli $c, string $correo, ?string $tipoExcluir = null, ?int $idExcluir = null): ?string
 {
-    foreach (['empleado' => ['empleados', 'id_empleado'], 'cliente' => ['clientes', 'id_cliente']] as $tipo => [$tabla, $pk]) {
+    foreach ([
+        'empleado' => ['empleados', 'id_empleado', "CONCAT_WS(' ', nombre, apellido_paterno, apellido_materno)"],
+        'cliente'  => ['clientes', 'id_cliente', "CONCAT(nombre_contacto, ' (', nombre_empresa, ')')"],
+    ] as $tipo => [$tabla, $pk, $nombre]) {
         $excluir = $tipo === $tipoExcluir && $idExcluir !== null;
-        $st = $c->prepare("SELECT 1 FROM {$tabla} WHERE correo = ?" . ($excluir ? " AND {$pk} <> ?" : '') . ' LIMIT 1');
+        $st = $c->prepare("SELECT {$nombre} FROM {$tabla} WHERE correo = ?" . ($excluir ? " AND {$pk} <> ?" : '') . ' LIMIT 1');
         if ($excluir) {
             $st->bind_param('si', $correo, $idExcluir);
         } else {
             $st->bind_param('s', $correo);
         }
         $st->execute();
-        if ($st->get_result()->num_rows > 0) {
-            return true;
+        $fila = $st->get_result()->fetch_row();
+        if ($fila) {
+            return (string)$fila[0];
         }
     }
-    return false;
+    return null;
+}
+
+/** Otro empleado con el mismo nombre completo o teléfono (para el aviso de php/_duplicados.php); null si no hay. */
+function empleadoDuplicado(mysqli $c, string $nombreCompleto, string $telefono, int $idExcluir = 0): ?array
+{
+    $st = $c->prepare("SELECT CONCAT_WS(' ', nombre, apellido_paterno, apellido_materno) AS nombre, telefono, estatus
+                       FROM empleados WHERE id_empleado <> ?");
+    $st->bind_param('i', $idExcluir);
+    $st->execute();
+    $registros = array_map(
+        static fn(array $f): array => $f + ['mostrar' => $f['nombre'] . (cuentaActiva($f['estatus']) ? '' : ' (inactivo)')],
+        $st->get_result()->fetch_all(MYSQLI_ASSOC)
+    );
+    return buscarDuplicado($registros, ['nombre' => $nombreCompleto, 'telefono' => $telefono]);
 }
 
 /** Evita quedarse sin nadie que administre: no se puede quitar el acceso al último empleado con el módulo Administración. */

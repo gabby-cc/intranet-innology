@@ -5,6 +5,7 @@ require_once __DIR__ . '/_comun.php';
 require_once __DIR__ . '/_storage.php';
 require_once __DIR__ . '/_multiples.php';   // redes sociales y países (varios por registro)
 require_once __DIR__ . '/../_invitaciones.php';   // correo de contacto (sql/013)
+require_once __DIR__ . '/../_duplicados.php';     // aviso "Ya existe un registro con estos mismos datos"
 
 const SQL_CLIENTES = "
     SELECT c.id_cartera_cliente AS id, c.numero_registro, c.fecha, c.empresa,
@@ -69,6 +70,24 @@ function obtenerCliente(mysqli $c, int $id): array
     return $f ? agregarMultiples($c, 'cliente', [normalizar($f)])[0] : [];
 }
 
+/** Advierte si ya hay otra empresa de la cartera con el mismo nombre o correo de contacto ($id = la que se edita, no se cuenta). */
+function avisarClienteDuplicado(mysqli $c, array $in, array $d, int $id = 0): void
+{
+    if (aceptaDuplicado($in)) {
+        return;
+    }
+    $st = $c->prepare('SELECT empresa, empresa AS mostrar, contacto_correo AS correo FROM cartera_clientes WHERE id_cartera_cliente <> ?');
+    $st->bind_param('i', $id);
+    $st->execute();
+    $duplicado = buscarDuplicado($st->get_result()->fetch_all(MYSQLI_ASSOC), [
+        'empresa' => $d['empresa'],
+        'correo'  => correoOpcional($in, 'contacto_correo'),
+    ]);
+    if ($duplicado !== null) {
+        responderDuplicado($duplicado);
+    }
+}
+
 function normalizar(array $f): array
 {
     foreach (['id', 'id_giro', 'id_erp', 'id_status_comercial', 'id_intento'] as $k) {
@@ -97,6 +116,7 @@ try {
         /* ---------- CREAR (Administrador y usuario Comercial) ---------- */
         case 'crear':
             $d = limpiarCliente($in);
+            avisarClienteDuplicado($conexion, $in, $d);
             $comentario = texto($in, 'comentario', 5000);
             $uid = $usuario['id_empleado'];
             $multiples = leerMultiples($conexion, $in);
@@ -145,6 +165,7 @@ try {
                 responder(404, ['ok' => false, 'error' => 'La empresa no existe.']);
             }
             $d = limpiarCliente($in);
+            avisarClienteDuplicado($conexion, $in, $d, $id);
             $multiples = leerMultiples($conexion, $in);
 
             $conexion->begin_transaction();

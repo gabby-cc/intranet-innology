@@ -9,7 +9,9 @@ async function procesar(respuesta, archivo) {
         throw new Error(`El servidor no devolvió JSON (${archivo}). Revisa que Apache y MySQL estén activos en XAMPP.`);
     }
     if (!respuesta.ok || !json.ok) {
-        throw new Error(json.error || 'Error en el servidor.');
+        const error = new Error(json.error || 'Error en el servidor.');
+        error.duplicado = json.duplicado || null;   // registro repetido: ver js/avisoDuplicado.js
+        throw error;
     }
     return json.data;
 }

@@ -1,5 +1,6 @@
 import { PersonalModel } from '../models/PersonalModel.js';
 import { PersonalView } from '../views/PersonalView.js';
+import { avisarDuplicado, quitarAviso } from '../../avisoDuplicado.js';
 import { ProyeccionView } from '../views/ProyeccionView.js';
 
 const POR_PAGINA = 8;
@@ -40,6 +41,11 @@ export class PersonalController {
         v.alEditarExpediente(() => this.editarDesdeExpediente());
         v.alCambiarActivoExpediente((activo) => this.cambiarActivo(activo));
         v.alCambiarPestanaPersonal((pestana) => this.cambiarPestana(pestana));
+
+        // Al registrar o corregir horas cambia la fecha de término del expediente abierto
+        window.addEventListener('rhAccion', (e) => {
+            if (e.detail?.tipo === 'horas' && this.expedienteId) this.pintarExpediente(this.expedienteId);
+        });
     }
 
     async cargar() {
@@ -113,11 +119,14 @@ export class PersonalController {
         return null;
     }
 
-    async guardar() {
+    /** forzar = eligió "Guardar de todos modos" en el aviso de registro duplicado. */
+    async guardar(forzar = false) {
         const datos = this.view.leerFormulario();
         const error = this.validar(datos);
         if (error) { alert(error); return; }
+        if (forzar) datos.guardarDuplicado = true;
 
+        quitarAviso(this.view.modal);
         this.view.bloquearGuardar(true);
         try {
             if (this.editandoId) await this.model.editar(this.editandoId, datos);
@@ -130,13 +139,14 @@ export class PersonalController {
             // Si estaba abierto el expediente, se actualiza con los datos nuevos
             if (this.expedienteId) await this.pintarExpediente(this.expedienteId);
         } catch (e) {
-            alert('No se pudo guardar: ' + e.message);
+            if (!avisarDuplicado(this.view.modal, e, () => this.guardar(true))) alert('No se pudo guardar: ' + e.message);
         } finally {
             this.view.bloquearGuardar(false);
         }
     }
 
     cerrarModal() {
+        quitarAviso(this.view.modal);
         this.view.cerrarModal();
         this.editandoId = null;
     }

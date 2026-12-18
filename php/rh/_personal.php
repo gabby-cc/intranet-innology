@@ -22,39 +22,83 @@ const ESTATUS_SELECCION = ['Pendiente', 'Aprobado', 'Rechazado'];
 const DIAS_AMARILLO = 30;
 const DIAS_ROJO = 7;
 
+// Horas que cubre al día cada turno si la base todavía no tiene horarios_turno.horas_dia (sql/029)
+const HORAS_POR_TURNO = ['Tiempo completo' => 9.0, 'Matutino' => 4.0, 'Vespertino' => 4.0];
+
+/** Horas al día de cada turno: ['Tiempo completo' => 9.0, 'Matutino' => 4.0, ...]. Se cambian en horarios_turno.horas_dia. */
+function horasPorTurno(mysqli $c): array
+{
+    $horas = HORAS_POR_TURNO;
+    foreach ($c->query('SELECT * FROM horarios_turno')->fetch_all(MYSQLI_ASSOC) as $f) {
+        if ((float)($f['horas_dia'] ?? 0) > 0) {
+            $horas[$f['turno']] = (float)$f['horas_dia'];
+        }
+    }
+    return $horas;
+}
+
+/** El día hábil número $n (lunes a viernes) contando desde $desde; si $desde es hábil, ese es el día 1. */
+function diaHabil(DateTimeImmutable $desde, int $n): DateTimeImmutable
+{
+    $dia = $desde;
+    while (true) {
+        if ((int)$dia->format('N') <= 5 && --$n <= 0) {
+            return $dia;
+        }
+        $dia = $dia->modify('+1 day');
+    }
+}
+
 /**
- * Cuándo termina un Trainee según sus horas.
- *   promedio semanal = horas cumplidas ÷ semanas desde su primer registro (mínimo 1 semana)
- *   fecha estimada   = hoy + (horas restantes ÷ promedio semanal)
- * Si ya cumplió las horas, la fecha de término es su último registro.
+ * Cuándo termina un Trainee: días hábiles completos (lunes a viernes) que necesita para cubrir sus horas.
+ *   días hábiles = horas restantes ÷ horas al día de su turno, hacia arriba   (480 h ÷ 9 = 54 días, 486 h)
+ *   Sin horas registradas, se cuentan desde su fecha de inicio (ese día es el 1).
+ *   Con horas registradas, se restan y lo que falta se cuenta desde el día siguiente a su último registro.
+ *   Si esa fecha ya pasó y todavía le faltan horas, se cuenta desde hoy.
+ * Si ya cumplió las horas, la fecha de término es su último registro. No se descuentan días festivos.
+ *
+ * @param $horasDia       horas al día de su turno (horasPorTurno())
+ * @param $ultimoRegistro último día con entrada y salida registradas
  */
-function terminoTrainee(int $minutos, ?int $requeridas, ?string $primerRegistro, ?string $ultimoRegistro, DateTimeImmutable $hoy): array
+function terminoTrainee(int $minutos, ?int $requeridas, ?float $horasDia, ?string $fechaInicio, ?string $ultimoRegistro, DateTimeImmutable $hoy): array
 {
     $cumplidas = round($minutos / 60, 1);
     $r = [
         'horas_cumplidas' => $cumplidas, 'horas_requeridas' => $requeridas, 'horas_restantes' => null,
-        'avance' => null, 'promedio_semanal' => null, 'fecha_termino' => null, 'terminado' => false, 'nota' => null,
+        'avance' => null, 'horas_dia' => $horasDia, 'dias_habiles' => null,
+        'fecha_termino' => null, 'terminado' => false, 'nota' => null,
     ];
     if ($requeridas === null) {
         $r['nota'] = 'Faltan las horas requeridas';
         return diasYSemaforo($r, $hoy);
     }
-    $restantes = max(0.0, round($requeridas - $cumplidas, 1));
-    $r['horas_restantes'] = $restantes;
-    $r['avance'] = min(100, (int)floor($cumplidas * 100 / $requeridas));
+    $minutosRestantes = max(0, $requeridas * 60 - $minutos);
+    $r['horas_restantes'] = round($minutosRestantes / 60, 1);
+    $r['avance'] = min(100, (int)floor($minutos * 100 / ($requeridas * 60)));
 
-    if ($restantes <= 0) {
+    if ($minutosRestantes === 0) {
         $r['terminado'] = true;
         $r['fecha_termino'] = $ultimoRegistro;
-    } elseif ($cumplidas <= 0 || $primerRegistro === null) {
-        $r['nota'] = 'Sin datos suficientes';
-    } else {
-        $semanas = max(1.0, ((new DateTimeImmutable($primerRegistro))->diff($hoy)->days + 1) / 7);
-        $promedio = $cumplidas / $semanas;
-        $r['promedio_semanal'] = round($promedio, 1);
-        $dias = (int)ceil($restantes / $promedio * 7);
-        $r['fecha_termino'] = $hoy->modify("+{$dias} days")->format('Y-m-d');
+        return diasYSemaforo($r, $hoy);
     }
+    if ($horasDia === null || $horasDia <= 0) {
+        $r['nota'] = 'Su turno no tiene horas por día';
+        return diasYSemaforo($r, $hoy);
+    }
+    $r['dias_habiles'] = (int)ceil($minutosRestantes / ($horasDia * 60));
+
+    $inicio = $fechaInicio !== null ? new DateTimeImmutable($fechaInicio) : null;
+    $siguiente = $ultimoRegistro !== null ? (new DateTimeImmutable($ultimoRegistro))->modify('+1 day') : null;
+    if ($inicio === null && $siguiente === null) {
+        $r['nota'] = 'Falta la fecha de inicio';
+        return diasYSemaforo($r, $hoy);
+    }
+    $desde = $inicio === null ? $siguiente : ($siguiente === null ? $inicio : max($inicio, $siguiente));
+    $termino = diaHabil($desde, $r['dias_habiles']);
+    if ($termino < $hoy) {
+        $termino = diaHabil($hoy, $r['dias_habiles']);
+    }
+    $r['fecha_termino'] = $termino->format('Y-m-d');
     return diasYSemaforo($r, $hoy);
 }
 

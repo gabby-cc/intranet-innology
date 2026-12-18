@@ -236,6 +236,9 @@ if (isset($errorConexion)) {
         $faltanRH = tablasFaltantes($conexion, ['cat_tipos_personal', 'personal', 'personal_trainee', 'personal_jcf', 'personal_interno', 'personal_externo',
                                                 'horas_personal', 'asistencia_personal', 'entrevistas_personal', 'documentos_personal',
                                                 'horarios_turno', 'plantillas_documento']);
+        if ($faltanRH === [] && columnasFaltantes($conexion, 'horarios_turno', ['horas_dia']) !== []) {
+            anotar('Horas por turno', 'aviso', 'Falta horarios_turno.horas_dia: ejecuta sql/029_horas_por_turno.sql (mientras, se usan 9 h tiempo completo y 4 h medio tiempo).');
+        }
         anotar('Tablas del módulo RH', count($faltanRH) === 0 ? 'ok' : 'aviso',
             count($faltanRH) === 0 ? 'Están todas las que usa php/rh/.' : 'No están en esta base: ' . implode(', ', $faltanRH) . '. Ejecuta en orden sql/022 a sql/025.');
     } catch (Throwable $e) {

@@ -7,10 +7,13 @@ declare(strict_types=1);
  *   GET                                   → lista. Filtros opcionales: ?tipo=Trainee|JCF|Interno|Externo|todos,
  *                                           ?activo=activos (por defecto)|inactivos|todos, ?q=texto
  *   GET ?id=N                             → expediente de una persona; trae 'termino': fecha de término y días restantes
- *                                           (Trainee: estimada por sus horas; JCF: un año exacto desde su inicio)
+ *                                           (Trainee: días hábiles que le faltan según su turno; JCF: un año exacto desde su inicio)
  *   POST { accion: 'crear', tipo, ... }   → alta: datos generales + los del tipo, en una transacción
  *   POST { accion: 'editar', id, ... }    → edición (el tipo no se puede cambiar)
  *   POST { accion: 'cambiar_activo', id, activo }
+ *
+ * Al crear y al editar se avisa (409) si ya hay otra persona con el mismo nombre completo, teléfono o correo, del tipo
+ * que sea y aunque esté inactiva. Con guardarDuplicado: true se guarda de todos modos (php/_duplicados.php).
  *
  * No se borra a nadie: cuando alguien termina se marca como Inactivo y su expediente se conserva.
  */
@@ -18,6 +21,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../_auth.php';
 require_once __DIR__ . '/../_notificaciones.php';   // avisos en la campana
 require_once __DIR__ . '/../_invitaciones.php';     // correoOpcional()
+require_once __DIR__ . '/../_duplicados.php';       // aviso "Ya existe un registro con estos mismos datos"
 require_once __DIR__ . '/_personal.php';
 
 const MAX_HORAS_REQUERIDAS = 5000;
@@ -102,6 +106,29 @@ function limpiarPersonal(array $in, int $tipo): array
         // JCF: la fecha de liberación no se captura; es un año exacto después de la fecha de inicio (sql/024)
     }
     return ['general' => $g, 'detalle' => $d];
+}
+
+/** Advierte si ya hay otra persona con esos datos ($id = la que se está editando: no se cuenta a sí misma). */
+function avisarPersonalDuplicado(mysqli $c, array $in, array $g, int $id = 0): void
+{
+    if (aceptaDuplicado($in)) {
+        return;
+    }
+    $st = $c->prepare('SELECT ' . sqlNombrePersonal() . ' AS nombre, p.telefono, p.correo, p.id_tipo_personal, p.activo
+                       FROM personal p WHERE p.id_personal <> ?');
+    $st->bind_param('i', $id);
+    $st->execute();
+    $registros = array_map(static fn(array $f): array => $f + [
+        'mostrar' => $f['nombre'] . ' (' . TIPOS_PERSONAL[(int)$f['id_tipo_personal']] . ((int)$f['activo'] === 1 ? '' : ', inactivo') . ')',
+    ], $st->get_result()->fetch_all(MYSQLI_ASSOC));
+    $duplicado = buscarDuplicado($registros, [
+        'nombre'   => "{$g['nombre']} {$g['apellido_paterno']} " . ($g['apellido_materno'] ?? ''),
+        'telefono' => $g['telefono'],
+        'correo'   => $g['correo'],
+    ]);
+    if ($duplicado !== null) {
+        responderDuplicado($duplicado);
+    }
 }
 
 /** Guarda (alta o edición) los datos propios del tipo. Las tablas de detalle tienen una fila por persona. */
@@ -211,13 +238,16 @@ try {
                 $st = $conexion->prepare(
                     'SELECT COALESCE(SUM(CASE WHEN hora_salida > hora_entrada
                                               THEN TIME_TO_SEC(hora_salida) - TIME_TO_SEC(hora_entrada) END), 0) DIV 60 AS minutos,
-                            MIN(fecha_horas) AS primer_registro, MAX(fecha_horas) AS ultimo_registro
+                            MAX(CASE WHEN hora_salida > hora_entrada THEN fecha_horas END) AS ultimo_registro
                      FROM horas_personal WHERE id_personal = ?'
                 );
                 $st->bind_param('i', $id);
                 $st->execute();
                 $h = $st->get_result()->fetch_assoc();
-                $fila['termino'] = terminoTrainee((int)$h['minutos'], $fila['horas_requeridas'], $h['primer_registro'], $h['ultimo_registro'], $hoy);
+                $fila['termino'] = terminoTrainee(
+                    (int)$h['minutos'], $fila['horas_requeridas'], horasPorTurno($conexion)[(string)$fila['turno']] ?? null,
+                    $fila['fecha_inicio'], $h['ultimo_registro'], $hoy
+                );
             } elseif ($fila['id_tipo'] === TIPO_JCF) {
                 $fila['termino'] = terminoJcf($fila['fecha_fin'], $hoy);
             }
@@ -286,6 +316,7 @@ try {
                 throw new InvalidArgumentException('Elige el tipo de personal.');
             }
             ['general' => $g, 'detalle' => $d] = limpiarPersonal($in, $tipo);
+            avisarPersonalDuplicado($conexion, $in, $g);
 
             $conexion->begin_transaction();
             try {
@@ -323,6 +354,7 @@ try {
             }
             $tipo = (int)$actual['id_tipo_personal'];
             ['general' => $g, 'detalle' => $d] = limpiarPersonal($in, $tipo);
+            avisarPersonalDuplicado($conexion, $in, $g, $id);
 
             $conexion->begin_transaction();
             try {

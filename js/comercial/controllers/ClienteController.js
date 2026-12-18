@@ -2,6 +2,7 @@ import { ClienteModel } from '../models/ClienteModel.js';
 import { SeguimientoModel } from '../models/SeguimientoModel.js';
 import { DocumentoModel } from '../models/DocumentoModel.js';
 import { ReunionModel } from '../models/ReunionModel.js';
+import { avisarDuplicado, quitarAviso } from '../../avisoDuplicado.js';
 import { ClienteView } from '../views/ClienteView.js';
 import { exportarCarteraConPlantilla, describirFiltros, fechaExcel } from '../views/util.js';
 
@@ -114,11 +115,14 @@ export class ClienteController {
         return null;
     }
 
-    async guardar() {
+    /** forzar = eligió "Guardar de todos modos" en el aviso de registro duplicado. */
+    async guardar(forzar = false) {
         const datos = this.view.leerFormulario();
         const error = this.validar(datos);
         if (error) { alert(error); return; }
+        if (forzar) datos.guardarDuplicado = true;
 
+        quitarAviso(this.view.modal);
         this.view.bloquearGuardar(true);
         try {
             if (this.editandoId) await this.model.actualizar(this.editandoId, datos);
@@ -132,13 +136,14 @@ export class ClienteController {
             const abierto = this.expedienteId && this.model.obtener(this.expedienteId);
             if (abierto) this.view.renderExpediente(abierto);
         } catch (e) {
-            alert('No se pudo guardar: ' + e.message);
+            if (!avisarDuplicado(this.view.modal, e, () => this.guardar(true))) alert('No se pudo guardar: ' + e.message);
         } finally {
             this.view.bloquearGuardar(false);
         }
     }
 
     cerrarModal() {
+        quitarAviso(this.view.modal);
         this.view.cerrarModal();
         this.editandoId = null;
     }

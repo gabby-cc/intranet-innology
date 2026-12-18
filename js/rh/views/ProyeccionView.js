@@ -1,4 +1,4 @@
-import { formatearFecha, esc, badgeTipo } from './PersonalView.js';
+import { formatearFecha, esc, badgeTipo, textoDiasHabiles } from './PersonalView.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -59,7 +59,7 @@ export class ProyeccionView {
         if (f.horas_requeridas == null) {
             return `<span style="font-size:0.85rem;">${f.horas_cumplidas} h cumplidas</span><div style="font-size:0.75rem;color:#B45309;">${esc(f.nota)}</div>`;
         }
-        const detalle = f.promedio_semanal ? ` · ${f.promedio_semanal} h/semana` : '';
+        const detalle = f.dias_habiles ? ` · ${textoDiasHabiles(f)}` : '';
         return `<span style="font-size:0.85rem;">${f.horas_cumplidas} de ${f.horas_requeridas} h (${f.avance}%)</span>
                 <div class="barra-avance"><span style="width:${f.avance}%"></span></div>
                 <div style="font-size:0.75rem;color:var(--text-light);">Faltan ${f.horas_restantes} h${detalle}</div>`;

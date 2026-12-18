@@ -1478,3 +1478,9 @@ button.jcf-dia:hover { outline: 2px solid var(--border-color); }
 .aviso-correo.enviado { border-left-color: #10B981; }
 .aviso-correo.error { border-left-color: #DC2626; }
 .aviso-correo button { background: none; border: none; cursor: pointer; color: #6B7280; font-size: 1rem; line-height: 1; padding: 2px; }
+
+/* ==================== AVISO DE REGISTRO DUPLICADO (js/avisoDuplicado.js) ==================== */
+.aviso-duplicado { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 25px; background: #FFFBEB; border-top: 1px solid #FCD34D; color: #78350F; font-size: 0.9rem; flex-shrink: 0; }
+.aviso-duplicado__texto { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.aviso-duplicado__texto span { display: block; margin-top: 3px; font-size: 0.82rem; }
+.aviso-duplicado button { width: auto; flex-shrink: 0; }

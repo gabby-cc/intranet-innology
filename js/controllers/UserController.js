@@ -1,5 +1,6 @@
 import { UserModel } from '../models/UserModel.js';
 import { UserView } from '../views/UserView.js';
+import { avisarDuplicado, quitarAviso } from '../avisoDuplicado.js';
 
 export class UserController {
     constructor() {
@@ -276,6 +277,7 @@ export class UserController {
     closeModal() {
         const modal = document.getElementById('user-modal');
         if (modal) modal.classList.remove('active');
+        quitarAviso(modal);
         this.editingId = null;
     }
 
@@ -294,11 +296,11 @@ export class UserController {
         if (!this.editingId && !d.password) return 'La contraseña es obligatoria para un usuario nuevo.';
         if (d.password && d.password.length < 8) return 'La contraseña debe tener al menos 8 caracteres.';
         if ((d.password || d.confirmacion) && d.password !== d.confirmacion) return 'Las contraseñas no coinciden.';
-        if (this.model.checkEmailExists(d.correo, this.editingId)) return 'Ese correo electrónico ya está registrado. Usa otro.';
         return null;
     }
 
-    async saveUser() {
+    /** forzar = eligió "Guardar de todos modos" en el aviso de registro duplicado. */
+    async saveUser(forzar = false) {
         const datos = this.view.leerFormulario();
         const error = this.validar(datos);
         if (error) {
@@ -306,13 +308,16 @@ export class UserController {
             return;
         }
         const { confirmacion, ...envio } = datos;   // la confirmación no viaja al servidor
+        if (forzar) envio.guardarDuplicado = true;
+        const modal = document.getElementById('user-modal');
+        quitarAviso(modal);
 
         const boton = document.getElementById('btn-guardar-usuario');
         if (boton) boton.disabled = true;   // evita guardar dos veces con un doble clic
         try {
             await this.model.guardar({ id: this.editingId || '', ...envio });
         } catch (error) {
-            alert('❌ ' + error.message);
+            if (!avisarDuplicado(modal, error, () => this.saveUser(true))) alert('❌ ' + error.message);
             return;
         } finally {
             if (boton) boton.disabled = false;

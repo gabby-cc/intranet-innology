@@ -19,6 +19,8 @@ declare(strict_types=1);
  * No se usa ON UPDATE en la base porque el login actualiza ultimo_login y eso no es "editar al usuario".
  *
  * La contraseña se guarda con hash; al editar, si va vacía se conserva la actual.
+ * Duplicados (php/_duplicados.php): un correo repetido nunca se guarda, porque con él se inicia sesión. Si otro empleado
+ * tiene el mismo nombre completo o teléfono se advierte, y con guardarDuplicado: true se guarda de todos modos.
  * Compatibilidad: si no llega "tipo", se deduce del rol ("Solicitante" = cliente), como antes.
  */
 
@@ -140,8 +142,9 @@ try {
         }
     }
 
-    if (correoEnUso($conexion, $correo, $editando ? $tipo : null, $idReg)) {
-        throw new InvalidArgumentException('Ese correo ya está registrado.');
+    $duenoCorreo = correoEnUso($conexion, $correo, $editando ? $tipo : null, $idReg);
+    if ($duenoCorreo !== null) {
+        responderDuplicado(['nombre' => $duenoCorreo, 'coincide' => ['correo']], false);
     }
 
     /* ---------- Protecciones al editar a un empleado ---------- */
@@ -166,6 +169,14 @@ try {
         }
         if ($cambiaRol || $desactiva) {
             exigirQueQuedeAdmin($conexion, $idReg);
+        }
+    }
+
+    /* ---------- Aviso: otro empleado con el mismo nombre o teléfono ---------- */
+    if ($tipo === 'empleado' && !aceptaDuplicado($in)) {
+        $duplicado = empleadoDuplicado($conexion, "{$nombre} {$paterno} {$materno}", $telefono, $idReg ?? 0);
+        if ($duplicado !== null) {
+            responderDuplicado($duplicado);
         }
     }
 

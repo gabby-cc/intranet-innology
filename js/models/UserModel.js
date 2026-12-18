@@ -48,12 +48,6 @@ export class UserModel {
         return estado.usuarios.find(u => u.id === id);
     }
 
-    /** Aviso rápido antes de enviar; el servidor es quien valida de verdad (empleados y clientes a la vez). */
-    checkEmailExists(correo, excluirId = null) {
-        const buscado = String(correo).trim().toLowerCase();
-        return estado.usuarios.some(u => u.id !== excluirId && String(u.correo).toLowerCase() === buscado);
-    }
-
     roles() {
         return estado.roles;
     }

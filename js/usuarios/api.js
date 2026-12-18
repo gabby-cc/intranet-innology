@@ -33,7 +33,9 @@ export async function api(archivo, { method = 'GET', body = null } = {}) {
 
     if (!respuesta.ok || !json.ok) {
         // `detalle` solo llega en modo desarrollo (APP_DEBUG = true en conexion.php)
-        throw new Error((json.error || 'Error en el servidor.') + (json.detalle ? ` — ${json.detalle}` : ''));
+        const error = new Error((json.error || 'Error en el servidor.') + (json.detalle ? ` — ${json.detalle}` : ''));
+        error.duplicado = json.duplicado || null;   // registro repetido: ver js/avisoDuplicado.js
+        throw error;
     }
     return json.data;
 }

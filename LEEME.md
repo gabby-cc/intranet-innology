@@ -34,6 +34,7 @@
    - `sql/026_tickets_tecnico_funcional.sql` → **obligatorio**: tipos de ticket Técnico y Funcional con sus campos.
    - `sql/027_huellas_pdf_tickets.sql` → **obligatorio** para el historial en PDF: tabla `huellas_pdf_tickets` (huellas SHA-256).
    - `sql/028_contratos_juridico.sql` → **obligatorio**: el módulo Contratos solo para Administrador y Jurídico.
+   - `sql/029_horas_por_turno.sql` → horas al día de cada turno, para la fecha de término de los Trainees.
    - Todos se pueden volver a ejecutar sin dañar nada: no borran ni sobrescriben datos.
 4. Abre `php/auth/diagnostico.php`: revisa PHP, la base, los permisos, RH y tickets. Corrige lo que salga en rojo.
 5. ¿Un usuario no puede entrar? En `diagnostico.php`, abajo, está **«Probar un inicio de sesión»**: escribes el correo y la contraseña y te dice si el
@@ -300,19 +301,27 @@ con la tabla `empleados` (las cuentas de la intranet).
 - **Relacionadas**, todas con `id_personal`: `horas_personal`, `asistencia_personal`, `entrevistas_personal` y
   `documentos_personal`. Conservan el id que cada registro tenía antes.
 - **Alta**: primero se elige el tipo; según el tipo aparecen sus campos. El tipo no se puede cambiar después.
+- **Registros duplicados** (`php/_duplicados.php`, `js/avisoDuplicado.js`): al crear o editar se advierte en el formulario
+  «Ya existe un registro con estos mismos datos: …» y se puede **Guardar de todos modos**. Personal: nombre completo,
+  teléfono o correo (entre todos los tipos, activos o no). Empleados de Gestión de Usuarios: nombre completo o teléfono; el
+  correo repetido no se puede forzar porque con él se inicia sesión. Cartera de clientes y alianzas: empresa o correo de
+  contacto. No importan mayúsculas, acentos ni espacios; los teléfonos se comparan por sus últimos 10 números.
 - **Nadie se borra**: cuando alguien termina se marca como **Inactivo** y su expediente se conserva.
 - **Expediente** según el tipo: Trainee (estadía con avance de horas, fecha estimada de término y días restantes,
   entrevistas, registro de horas, documentos), JCF (programa con liberación y días restantes, entrevistas, asistencia,
   documentos), interno y externo (datos generales, datos laborales y documentos).
 - **Proyección** (pestaña de Personal, `php/rh/proyeccion.php`): Trainees y JCF activos, sin los rechazados. Trainee:
-  horas cumplidas contra requeridas y fecha estimada = hoy + horas restantes ÷ su promedio de horas por semana (desde su
-  primer registro); sin horas registradas sale «Sin datos suficientes». JCF: liberación (inicio + 1 año) y días restantes.
+  días hábiles completos (lunes a viernes) que necesita para sus horas restantes, según las horas al día de su turno
+  (`horarios_turno.horas_dia`, `sql/029`: tiempo completo 9, matutino y vespertino 4). Ej.: 480 h ÷ 9 = 54 días. Sin horas
+  registradas se cuenta desde su fecha de inicio; con horas, lo que falta se cuenta desde el día siguiente a su último
+  registro (o desde hoy, si esa fecha ya pasó). No descuenta días festivos. Todo está en `terminoTrainee()`.
+  JCF: no se cuentan horas; liberación (inicio + 1 año) y días restantes.
   Los días restantes y el semáforo se calculan igual en el expediente y en la proyección (`php/rh/_personal.php`). Semáforo:
   verde más de 30 días, amarillo 30 o menos, rojo 7 o menos o ya terminó. Arriba, cuántos terminan por mes.
 - **Migración** (`sql/023`): copia todo sin tocar las tablas viejas (`trainees`, `pjcf`, `registro_horas_trainee`,
   `asistencia_jcf`, `agenda_entrevistas`, `documentos_cv`) y al final muestra una tabla «antes / migrados» que debe
   coincidir. Se puede ejecutar más de una vez sin duplicar. Los apellidos se separan por la primera palabra; los
-  compuestos («De la Cruz») hay que corregirlos con «Editar datos». Las tablas viejas se borrarán con un script posterior (`sql/029` o siguiente) cuando
+  compuestos («De la Cruz») hay que corregirlos con «Editar datos». Las tablas viejas se borrarán con un script posterior (`sql/030` o siguiente) cuando
   se confirme que todo funciona.
 
 ## Noticias

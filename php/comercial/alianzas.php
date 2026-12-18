@@ -5,6 +5,7 @@ require_once __DIR__ . '/_comun.php';
 require_once __DIR__ . '/_storage.php';
 require_once __DIR__ . '/_multiples.php';   // redes sociales y países (varios por registro)
 require_once __DIR__ . '/../_invitaciones.php';   // correo de contacto (sql/013)
+require_once __DIR__ . '/../_duplicados.php';     // aviso "Ya existe un registro con estos mismos datos"
 
 const SQL_ALIANZAS = "
     SELECT a.id_cartera_alianza AS id, a.numero_registro, a.fecha, a.empresa,
@@ -53,6 +54,24 @@ function existeAlianza(mysqli $c, int $id): bool
     return $st->get_result()->num_rows > 0;
 }
 
+/** Advierte si ya hay otra alianza con el mismo nombre o correo de contacto ($id = la que se edita, no se cuenta). */
+function avisarAlianzaDuplicada(mysqli $c, array $in, array $d, int $id = 0): void
+{
+    if (aceptaDuplicado($in)) {
+        return;
+    }
+    $st = $c->prepare('SELECT empresa, empresa AS mostrar, contacto_correo AS correo FROM cartera_alianzas WHERE id_cartera_alianza <> ?');
+    $st->bind_param('i', $id);
+    $st->execute();
+    $duplicado = buscarDuplicado($st->get_result()->fetch_all(MYSQLI_ASSOC), [
+        'empresa' => $d['empresa'],
+        'correo'  => correoOpcional($in, 'contacto_correo'),
+    ]);
+    if ($duplicado !== null) {
+        responderDuplicado($duplicado);
+    }
+}
+
 function normalizar(array $f): array
 {
     foreach (['id', 'id_tipo_alianza', 'id_status_comercial', 'id_intento'] as $k) {
@@ -81,6 +100,7 @@ try {
         /* ---------- CREAR (Administrador y usuario Comercial) ---------- */
         case 'crear':
             $d = limpiarAlianza($in);
+            avisarAlianzaDuplicada($conexion, $in, $d);
             $comentario = texto($in, 'comentario', 5000);
             $uid = $usuario['id_empleado'];
             $multiples = leerMultiples($conexion, $in);
@@ -128,6 +148,7 @@ try {
                 responder(404, ['ok' => false, 'error' => 'La alianza no existe.']);
             }
             $d = limpiarAlianza($in);
+            avisarAlianzaDuplicada($conexion, $in, $d, $id);
             $multiples = leerMultiples($conexion, $in);
 
             $conexion->begin_transaction();

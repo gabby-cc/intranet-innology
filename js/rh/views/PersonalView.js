@@ -53,6 +53,9 @@ export function textoDiasRestantes(t) {
     return `<span class="semaforo semaforo--${t.semaforo}"></span> ${texto}`;
 }
 
+/** "54 días hábiles de 9 h": lo que le falta a un Trainee según su turno. */
+export const textoDiasHabiles = (t) => `${t.dias_habiles} día${t.dias_habiles === 1 ? '' : 's'} hábil${t.dias_habiles === 1 ? '' : 'es'} de ${t.horas_dia} h`;
+
 // Pestañas del expediente que tiene cada tipo
 const PESTANAS = {
     Trainee: ['general', 'entrevistas', 'horas', 'documentos'],
@@ -377,15 +380,15 @@ export class PersonalView {
                 avance = `${t.horas_cumplidas} h registradas`;
             }
             let termino = pendiente;
-            if (t) termino = t.fecha_termino ? formatearFecha(t.fecha_termino) + (t.terminado ? '' : ' (estimada)') : sinDato(t.nota);
+            if (t) termino = t.fecha_termino ? formatearFecha(t.fecha_termino) + (t.terminado ? ' (ya cumplió sus horas)' : '') : sinDato(t.nota);
             html = fila('Universidad', esc(p.universidad || '-'))
                 + fila('Carrera', esc(p.carrera || '-'))
                 + fila('Turno', esc(p.turno || '-'))
                 + fila('Fecha de inicio', formatearFecha(p.fecha_inicio))
                 + fila('Horas requeridas', requeridas ? `${requeridas} h` : sinDato('Sin capturar'))
                 + fila('Avance', avance)
-                + (t?.horas_restantes != null ? fila('Horas restantes', `${t.horas_restantes} h${t.promedio_semanal ? ` · promedio ${t.promedio_semanal} h/semana` : ''}`) : '')
-                + fila('Fecha de término', termino)
+                + (t?.horas_restantes != null ? fila('Horas restantes', `${t.horas_restantes} h${t.dias_habiles ? ` · ${textoDiasHabiles(t)}` : ''}`) : '')
+                + fila('Fecha de término proyectada', termino)
                 + fila('Días restantes', t ? (textoDiasRestantes(t) || '-') : pendiente);
         } else if (p.tipo === 'JCF') {
             titulo = 'Datos del programa';
