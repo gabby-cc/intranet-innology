@@ -30,7 +30,7 @@ function leerConfiguracion(mysqli $c): array
 }
 
 /**
- * Tabla configuracion + php/correo_config.php (los datos no vacíos del archivo tienen prioridad).
+ * Tabla configuracion + php/correo_config.php (los datos no vacíos del archivo tienen prioridad; "****" cuenta como vacío).
  * $modulo ('rh', 'comercial', 'soporte'): si el archivo lo trae en 'cuentas_por_modulo', se usa esa cuenta en vez de la general.
  */
 function configuracionCorreo(mysqli $c, ?string $modulo = null): array
@@ -40,7 +40,7 @@ function configuracionCorreo(mysqli $c, ?string $modulo = null): array
     if (is_file($archivo)) {
         $propia = include $archivo;
         foreach (is_array($propia) ? $propia : [] as $clave => $valor) {
-            if (!is_array($valor) && trim((string)$valor) !== '') {
+            if (!is_array($valor) && trim((string)$valor, "* \t\r\n") !== '') {
                 $conf[(string)$clave] = trim((string)$valor);
             }
         }
@@ -50,7 +50,7 @@ function configuracionCorreo(mysqli $c, ?string $modulo = null): array
             $conf['smtp_usuario'] = $conf['smtp_password'] = '';
             $conf['cuenta_propia'] = '1';
             foreach ($cuenta as $clave => $valor) {
-                if (trim((string)$valor) !== '') {
+                if (trim((string)$valor, "* \t\r\n") !== '') {
                     $conf[(string)$clave] = trim((string)$valor);
                 }
             }
