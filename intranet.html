@@ -52,7 +52,9 @@
             </ul>
         </div>
         
-        <div class="menu-section">
+        <!-- MENÚ: GESTIÓN DE SOPORTE (módulo Tickets): tickets, documentos y calendario. Horas y Reportes son de Administración.
+             js/main.js oculta la sección completa si el usuario no ve ninguna de sus opciones -->
+        <div class="menu-section" id="grupo-menu-soporte">
             <div class="menu-title">Gestión</div>
             <ul class="menu-list">
                 <li class="menu-item-group">
@@ -77,7 +79,7 @@
                             <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14H7v-7h3v7zm4 0h-3v-4h3v4zm4 0h-3V7h3v10z"/></svg>
                             Reportes Mensuales
                         </li>
-                        <li style="height: 1px; background: #E5E7EB; margin: 8px 15px;"></li>
+                        <li id="separador-menu-soporte" style="height: 1px; background: #E5E7EB; margin: 8px 15px;"></li>
                         <li class="menu-item" data-target="view-documentos">
                             <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
                             Documentos
@@ -892,12 +894,18 @@
                                     <label for="user-telefono-empleado">Teléfono</label>
                                     <input type="tel" id="user-telefono-empleado" class="form-control" maxlength="20" placeholder="Ej. +52 55 1234 5678">
                                 </div>
-                                <!-- Solo para roles que atienden tickets -->
+                                <!-- Módulos de la intranet: se marcan los del rol; lo que se agregue o quite va a usuario_permisos -->
+                                <div class="form-group" role="group" aria-labelledby="user-accesos-titulo">
+                                    <label id="user-accesos-titulo">Módulos de la intranet *</label>
+                                    <div id="user-accesos" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px;"></div>
+                                    <small class="user-ayuda">Al elegir el rol se marcan sus módulos. Si la persona atiende más de uno, marca los que necesite.</small>
+                                </div>
+                                <!-- Solo para quien tiene el módulo Tickets -->
                                 <div id="consultant-fields" style="display: none; background: #F9FAFB; padding: 15px; border-radius: 8px; border: 1px solid #E5E7EB; margin-bottom: 20px;">
-                                    <p class="user-ayuda" style="margin: 0 0 10px;">Este rol atiende tickets: indica qué módulos del ERP y qué países atiende.</p>
+                                    <p class="user-ayuda" style="margin: 0 0 10px;">Atiende tickets: indica qué módulos del ERP y qué países atiende.</p>
                                     <div class="form-row">
                                         <div class="form-group">
-                                            <label>Módulos que atiende</label>
+                                            <label>Módulos del ERP que atiende</label>
                                             <div class="dropdown-check-list" id="dropdown-modulos">
                                                 <span class="anchor">Seleccionar módulos...</span>
                                                 <ul class="items"></ul>
@@ -939,6 +947,11 @@
                                 <div class="form-group">
                                     <label for="user-direccion">Dirección</label>
                                     <textarea id="user-direccion" class="form-control" rows="2" maxlength="1000" placeholder="Calle, número, colonia, ciudad, C.P."></textarea>
+                                </div>
+                                <!-- Los clientes no eligen módulos: siempre ven lo suyo -->
+                                <div class="form-group">
+                                    <label>Acceso a la intranet</label>
+                                    <div id="user-acceso-cliente" class="user-fechas" style="display: block; line-height: 1.6;"></div>
                                 </div>
                             </div>
 
@@ -1711,6 +1724,7 @@
                         <option value="Borrador" data-solo-admin>Borrador</option>
                         <option value="Enviado">Enviado</option>
                         <option value="Visto">Visto</option>
+                        <option value="Firmado por el cliente">Firmado por el cliente (falta Innology)</option>
                         <option value="Firmado">Firmado</option>
                         <option value="Cancelado">Cancelado</option>
                         <option value="vencidos">Vencidos sin firmar</option>
@@ -1978,10 +1992,21 @@
                         <iframe id="dc-visor" title="Vista previa del contrato" style="width: 100%; height: 520px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F9FAFB; display: none;"></iframe>
                     </div>
 
+                    <!-- Firmas: primero el cliente y después Innology Services (solo un administrador) -->
                     <div class="card" id="dc-card-firma" style="margin-bottom: 20px; padding: 20px; display: none;">
-                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Firma electrónica</h3>
-                        <p style="font-size: 0.9rem; color: #374151; margin: 0 0 10px;" id="dc-firma-texto"></p>
-                        <img id="dc-firma-imagen" alt="Firma del cliente" style="max-width: 320px; width: 100%; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px; background: #FFFFFF; display: none;">
+                        <h3 style="font-size: 1.1rem; border-bottom: 1px solid #E5E7EB; padding-bottom: 10px; margin-bottom: 15px;">Firmas electrónicas</h3>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px;">
+                            <div>
+                                <h4 style="font-size: 0.95rem; margin: 0 0 6px; color: #111827;">Cliente</h4>
+                                <p style="font-size: 0.9rem; color: #374151; margin: 0 0 10px;" id="dc-firma-texto"></p>
+                                <img id="dc-firma-imagen" alt="Firma del cliente" style="max-width: 320px; width: 100%; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px; background: #FFFFFF; display: none;">
+                            </div>
+                            <div id="dc-firma-innology">
+                                <h4 style="font-size: 0.95rem; margin: 0 0 6px; color: #111827;">Innology Services</h4>
+                                <p style="font-size: 0.9rem; color: #374151; margin: 0 0 10px;" id="dc-firma-innology-texto"></p>
+                                <img id="dc-firma-innology-imagen" alt="Firma de Innology Services" style="max-width: 320px; width: 100%; border: 1px solid #E5E7EB; border-radius: 6px; padding: 8px; background: #FFFFFF; display: none;">
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -2000,11 +2025,11 @@
                 </div>
             </div>
 
-            <!-- Firmar (solo el cliente) -->
+            <!-- Firmar: el cliente y, después, un administrador por Innology Services -->
             <div class="modal-overlay" id="firma-modal">
                 <div class="modal-content" style="max-width: 640px; max-height: 94vh; display: flex; flex-direction: column;">
                     <div class="modal-header">
-                        <h2>Firmar contrato <span id="firma-folio"></span></h2>
+                        <h2><span id="firma-titulo">Firmar contrato</span> <span id="firma-folio"></span></h2>
                         <button class="modal-close" id="btn-cerrar-firma">✕</button>
                     </div>
                     <div class="modal-body" style="overflow-y: auto;">
@@ -2015,13 +2040,13 @@
                         </div>
                         <label style="display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; color: #374151; cursor: pointer;">
                             <input type="checkbox" id="firma-acepto" style="margin-top: 3px;">
-                            <span>Leí, comprendo y acepto el contenido de este contrato. Entiendo que esta firma electrónica tiene el mismo efecto que mi firma autógrafa.</span>
+                            <span id="firma-acepto-texto">Leí, comprendo y acepto el contenido de este contrato. Entiendo que esta firma electrónica tiene el mismo efecto que mi firma autógrafa.</span>
                         </label>
-                        <p style="font-size: 0.78rem; color: #9CA3AF; margin: 12px 0 0;">Se guardarán la fecha, la hora y la dirección IP desde la que firmas, y se agregará una hoja de firma al PDF.</p>
+                        <p style="font-size: 0.78rem; color: #9CA3AF; margin: 12px 0 0;">Si no te salió bien, usa «Borrar y volver a firmar». Al confirmar, la firma ya no se puede cambiar: se guardan la fecha, la hora y la dirección IP desde la que firmas, y se agrega a la hoja de firmas del PDF.</p>
                     </div>
                     <div class="modal-footer">
                         <button class="btn-secondary" id="btn-cancelar-firma">Cancelar</button>
-                        <button class="btn-primary" style="width: auto;" id="btn-confirmar-firma">Firmar contrato</button>
+                        <button class="btn-primary" style="width: auto;" id="btn-confirmar-firma">Confirmar firma</button>
                     </div>
                 </div>
             </div>

@@ -19,6 +19,7 @@ const estado = {
     paises: [],
     perfiles: [],
     modulosErp: [],
+    modulosIntranet: [],  // los que se pueden marcar en "Módulos de la intranet"
     rolCliente: 'Solicitante'
 };
 
@@ -56,9 +57,13 @@ export class UserModel {
         return estado.rolCliente;
     }
 
-    /** Roles que atienden tickets (tienen el módulo Tickets): son los que llevan perfil, módulos y países. */
-    rolesConPerfil() {
-        return estado.roles.filter(r => r.modulos.includes('Tickets')).map(r => r.nombre);
+    modulosIntranet() {
+        return estado.modulosIntranet;
+    }
+
+    /** Módulos que concede un rol (por nombre). */
+    modulosDeRol(nombre) {
+        return estado.roles.find(r => r.nombre === nombre)?.modulos || [];
     }
 
     /* ---------- sincronización con el servidor ---------- */
@@ -71,6 +76,7 @@ export class UserModel {
             estado.paises = data.paises || [];
             estado.perfiles = data.perfiles || [];
             estado.modulosErp = data.modulosErp || [];
+            estado.modulosIntranet = data.modulosIntranet || [];
             estado.rolCliente = data.rolCliente || 'Solicitante';
         }
         ordenar();

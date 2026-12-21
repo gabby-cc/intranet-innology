@@ -34,12 +34,7 @@ try {
         $contrato = contratoOFalla($conexion, $sesion, $idContrato);
     }
 
-    responder(200, ['ok' => true, 'data' => [
-        'contrato'   => $contrato,
-        'documentos' => documentosContrato($conexion, $sesion, $contrato),
-        'firma'      => firmaContrato($conexion, $idContrato),
-        'historial'  => historialContrato($conexion, $idContrato),
-    ]]);
+    responder(200, ['ok' => true, 'data' => datosDetalleContrato($conexion, $sesion, $contrato)]);
 
 } catch (Throwable $e) {
     errorInterno($e, 'contratos/detalle.php');

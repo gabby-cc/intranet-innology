@@ -107,9 +107,12 @@ try {
         $agregar('Tickets', $items);
     }
 
+    // Documentos y Reuniones están en el menú Gestión de Soporte (módulo Tickets): sin él no se buscan
+    $conSoporte = nivelTickets($sesion) !== null;
+
     // ---------------------------------------------------------------- Documentos
     $items = [];
-    foreach (documentosVisibles($conexion, $sesion) as $d) {
+    foreach ($conSoporte ? documentosVisibles($conexion, $sesion) : [] as $d) {
         if (coincide($termino, $d['name'], $d['folder'], $d['author'], $d['ticketId'])) {
             $items[] = [
                 'icono'   => match ($d['type']) { 'excel' => 'XL', 'word' => 'DOC', 'pdf' => 'PDF', default => 'DOC' },
@@ -139,7 +142,7 @@ try {
 
     // ---------------------------------------------------------------- Reuniones (Calendario)
     $items = [];
-    foreach (array_reverse(consultarReuniones($conexion, $sesion)) as $r) {
+    foreach ($conSoporte ? array_reverse(consultarReuniones($conexion, $sesion)) : [] as $r) {
         $nombres = implode(' ', array_column($r['participantes'], 'nombre'));
         if (coincide($termino, $r['title'], $r['creador'], $nombres, $r['modalidad'])) {
             $items[] = [

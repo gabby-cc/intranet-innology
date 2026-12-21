@@ -7,10 +7,12 @@ import { pedir, esc, fechaSQL, tamanoLegible } from '../servidor.js';
  *                       Clientes (view-contratos-clientes y su detalle view-contratos-cliente) · Nuevo contrato (view-contratos-nuevo)
  *                     y el detalle del contrato (view-detalle-contrato): enviar, reenviar correo y cancelar.
  *   nivel 'cliente' → "Mis contratos" (view-contratos) y el detalle, donde firma.
+ * Firman las dos partes: primero el cliente y después Innology Services (solo un administrador; el servidor dice
+ * en "puedeFirmar" si al usuario le toca firmar el contrato abierto).
  * Los clientes se crean, editan y activan con php/usuarios/guardar.php y estado.php (misma tabla que Gestión de Usuarios).
  */
 
-const ORDEN_ESTADOS = ['Borrador', 'Enviado', 'Visto', 'Firmado', 'Cancelado'];
+const ORDEN_ESTADOS = ['Borrador', 'Enviado', 'Visto', 'Firmado por el cliente', 'Firmado', 'Cancelado'];
 const VOLVER_A = {
     'view-contratos': 'Volver a Todos los contratos',
     'view-contratos-panel': 'Volver al Panel de contratos',
@@ -46,6 +48,7 @@ export class ContratosController {
         this.contratos = [];
         this.clientes = [];
         this.actual = null;                 // contrato abierto en el detalle
+        this.puedeFirmar = false;           // si al usuario le toca firmar el contrato abierto
         this.clienteActual = null;          // id del cliente abierto en Clientes → detalle
         this.origen = 'view-contratos';     // a dónde regresa "Volver" desde el detalle del contrato
         this.origenNuevo = 'view-contratos';
@@ -203,7 +206,7 @@ export class ContratosController {
                     return `
                     <a href="#" data-ir="view-contratos" data-filtro="${esc(estado)}" title="${esc(estado)}: ${n} de ${total} contratos (${pct}%)"
                        style="display: flex; align-items: center; gap: 12px; padding: 7px 4px; text-decoration: none; color: inherit; border-radius: 6px;">
-                        <span style="font-size: 0.9rem; color: #374151; width: 82px; flex-shrink: 0;">${esc(estado)}</span>
+                        <span style="font-size: 0.9rem; color: #374151; width: 150px; flex-shrink: 0;">${esc(estado)}</span>
                         <span style="flex: 1; min-width: 40px; background: #F3F4F6; border-radius: 4px; height: 14px; overflow: hidden;">
                             <span style="display: block; height: 100%; width: ${n > 0 ? Math.max(pct, 1) : 0}%; background: #4B5563; border-radius: 0 4px 4px 0;"></span>
                         </span>
@@ -220,18 +223,19 @@ export class ContratosController {
                 : ultimos.map(ct => this.filaContrato(ct, true)).join('');
         }
 
-        // Esperando firma: primero los que vencen antes
+        // Esperando firma: primero los que ya firmó el cliente (falta Innology) y luego los que vencen antes
         const pendientes = document.getElementById('panel-ct-pendientes-lista');
         if (pendientes) {
-            const espera = lista.filter(c => c.pendiente)
-                .sort((a, b) => String(a.fechaLimite).localeCompare(String(b.fechaLimite))).slice(0, 10);
+            const espera = lista.filter(c => c.pendiente || c.faltaInnology)
+                .sort((a, b) => (b.faltaInnology - a.faltaInnology) || String(a.fechaLimite).localeCompare(String(b.fechaLimite))).slice(0, 10);
             pendientes.innerHTML = espera.length === 0
                 ? '<li style="color: #9CA3AF;">Ningún contrato espera firma.</li>'
                 : espera.map(ct => `
                     <li data-id="${Number(ct.id)}" style="padding: 9px 0; border-bottom: 1px solid #F3F4F6; cursor: pointer;">
                         <strong style="color: #111827;">${esc(ct.folio)}</strong> · ${esc(ct.empresa)}
-                        <div style="font-size: 0.8rem; color: ${ct.vencido ? '#B91C1C' : '#6B7280'};">
-                            ${ct.vencido ? 'Venció el' : 'Fecha límite:'} ${esc(fecha(ct.fechaLimite))} · ${esc(ct.estado)}
+                        <div style="font-size: 0.8rem; color: ${ct.faltaInnology ? '#6D28D9' : ct.vencido ? '#B91C1C' : '#6B7280'};">
+                            ${ct.faltaInnology ? 'Ya firmó el cliente · falta la firma de Innology'
+                                : `${ct.vencido ? 'Venció el' : 'Fecha límite:'} ${esc(fecha(ct.fechaLimite))} · ${esc(ct.estado)}`}
                         </div>
                     </li>`).join('');
         }
@@ -323,15 +327,19 @@ export class ContratosController {
         }
     }
 
-    pintarDetalle({ contrato: ct, documentos, firma, historial }) {
+    pintarDetalle({ contrato: ct, documentos, firmas, historial, puedeFirmar }) {
         this.actual = ct;
+        this.puedeFirmar = Boolean(puedeFirmar);
+        const firmaCliente = firmas?.cliente || null;
+        const firmaInnology = firmas?.innology || null;
         const set = (id, texto) => { const el = document.getElementById(id); if (el) el.textContent = texto; };
         set('dc-folio', ct.folio);
         set('dc-titulo', ct.titulo);
         set('dc-descripcion', ct.descripcion || 'Sin descripción.');
         set('dc-creado', fechaHora(ct.fechaCreacion));
         set('dc-limite', fecha(ct.fechaLimite));
-        set('dc-firmado', ct.fechaFirma ? fechaHora(ct.fechaFirma) : 'Pendiente');
+        set('dc-firmado', ct.faltaInnology ? 'Por el cliente; falta Innology'
+            : ct.estado === 'Firmado' ? fechaHora(firmaInnology?.fecha || ct.fechaFirma) : 'Pendiente');
         set('dc-creado-por', ct.creadoPor);
         set('dc-empresa', ct.empresa);
         set('dc-contacto', ct.contacto);
@@ -345,7 +353,8 @@ export class ContratosController {
 
         // Botones según quién es y en qué estado está
         const mostrar = (id, si) => { const el = document.getElementById(id); if (el) el.style.display = si ? '' : 'none'; };
-        mostrar('btn-firmar-contrato', !this.esAdmin && ct.pendiente);
+        mostrar('btn-firmar-contrato', this.puedeFirmar);
+        set('btn-firmar-contrato', this.esAdmin ? 'Firmar por Innology' : 'Firmar contrato');
         mostrar('btn-enviar-contrato', this.esAdmin && ct.estado === 'Borrador');
         mostrar('btn-reenviar-contrato', this.esAdmin && ct.pendiente);
         mostrar('btn-cancelar-contrato', this.esAdmin && !['Firmado', 'Cancelado'].includes(ct.estado));
@@ -393,18 +402,22 @@ export class ContratosController {
             visor.style.display = url ? 'block' : 'none';
         }
 
-        // Firma
+        // Firmas: la del cliente y la de Innology (la de Innology no aparece en los firmados antes de pedirla)
         const tarjetaFirma = document.getElementById('dc-card-firma');
-        if (tarjetaFirma) tarjetaFirma.style.display = firma ? '' : 'none';
-        if (firma) {
-            set('dc-firma-texto', `Firmado por ${ct.contacto} el ${fechaHora(firma.fecha)}${firma.ip ? ` desde la IP ${firma.ip}` : ''}.`);
-            const img = document.getElementById('dc-firma-imagen');
+        if (tarjetaFirma) tarjetaFirma.style.display = firmaCliente || firmaInnology ? '' : 'none';
+        const pintarFirma = (texto, imagen, firma, quien) => {
+            set(texto, firma ? `Firmado por ${quien} el ${fechaHora(firma.fecha)}${firma.ip ? ` desde la IP ${firma.ip}` : ''}.`
+                : 'Pendiente: la firma un administrador de Innology Services.');
+            const img = document.getElementById(imagen);
             if (img) {
-                img.style.display = firma.imagen ? '' : 'none';
-                if (firma.imagen) img.src = firma.imagen;
+                img.style.display = firma?.imagen ? '' : 'none';
+                if (firma?.imagen) img.src = firma.imagen;
                 else img.removeAttribute('src');
             }
-        }
+        };
+        pintarFirma('dc-firma-texto', 'dc-firma-imagen', firmaCliente, ct.contacto);
+        pintarFirma('dc-firma-innology-texto', 'dc-firma-innology-imagen', firmaInnology, `${firmaInnology?.nombre || ''} en representación de Innology Services`);
+        mostrar('dc-firma-innology', firmaInnology || ct.faltaInnology);
 
         const ul = document.getElementById('dc-historial');
         if (ul) {
@@ -971,8 +984,14 @@ export class ContratosController {
     }
 
     abrirFirma() {
-        if (!this.actual || this.esAdmin) return;
+        if (!this.actual || !this.puedeFirmar) return;
         document.getElementById('firma-folio').textContent = this.actual.folio;
+        const set = (id, texto) => { const el = document.getElementById(id); if (el) el.textContent = texto; };
+        set('firma-titulo', this.esAdmin ? 'Firmar por Innology el contrato' : 'Firmar contrato');
+        set('firma-acepto-texto', this.esAdmin
+            ? 'Firmo este contrato en representación de Innology Services. Entiendo que esta firma electrónica tiene el mismo efecto que mi firma autógrafa.'
+            : 'Leí, comprendo y acepto el contenido de este contrato. Entiendo que esta firma electrónica tiene el mismo efecto que mi firma autógrafa.');
+        set('btn-confirmar-firma', 'Confirmar firma');
         const acepto = document.getElementById('firma-acepto');
         if (acepto) acepto.checked = false;
         document.getElementById('firma-modal')?.classList.add('active');
@@ -1013,9 +1032,11 @@ export class ContratosController {
     async firmar(boton) {
         if (!this.hayTrazo) { alert('Dibuja tu firma en el recuadro.'); return; }
         if (!document.getElementById('firma-acepto')?.checked) {
-            alert('Marca la casilla para confirmar que leíste y aceptas el contrato.');
+            alert(this.esAdmin ? 'Marca la casilla para confirmar que firmas en representación de Innology Services.'
+                : 'Marca la casilla para confirmar que leíste y aceptas el contrato.');
             return;
         }
+        if (!confirm('¿Confirmas tu firma? Una vez confirmada ya no se puede borrar ni cambiar.')) return;
         boton.disabled = true;
         boton.textContent = 'Firmando…';
         let datos;
@@ -1029,13 +1050,15 @@ export class ContratosController {
             return;
         } finally {
             boton.disabled = false;
-            boton.textContent = 'Firmar contrato';
+            boton.textContent = 'Confirmar firma';
         }
         document.getElementById('firma-modal')?.classList.remove('active');
         this.pintarDetalle(datos);
         this.cargar();
-        alert(datos.pdfFirmado
-            ? '✅ Contrato firmado. Tu copia firmada ya está en «Documento» y te la enviamos por correo.'
-            : '✅ Contrato firmado. Tu firma quedó registrada.');
+        alert(this.esAdmin
+            ? (datos.pdfFirmado
+                ? '✅ Contrato firmado por ambas partes. La copia firmada ya está en «Documento» y se le envió por correo al cliente.'
+                : '✅ Contrato firmado por ambas partes. La firma quedó registrada.')
+            : '✅ Tu firma quedó registrada. Falta la firma de Innology Services; cuando firme, te enviaremos el contrato firmado por ambas partes.');
     }
 }

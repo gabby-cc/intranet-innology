@@ -115,12 +115,7 @@ try {
     }
     bitacoraSistema($conexion, 'documentos', $idDocumento, 'DELETE', "Documento del contrato {$contrato['folio']} eliminado", $idEmpleado);
 
-    responder(200, ['ok' => true, 'data' => [
-        'contrato'   => $contrato,
-        'documentos' => documentosContrato($conexion, $sesion, $contrato),
-        'firma'      => firmaContrato($conexion, $idContrato),
-        'historial'  => historialContrato($conexion, $idContrato),
-    ]]);
+    responder(200, ['ok' => true, 'data' => datosDetalleContrato($conexion, $sesion, $contrato)]);
 
 } catch (Throwable $e) {
     responderErrorContratos($e, 'contratos/documento.php');

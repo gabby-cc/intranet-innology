@@ -339,7 +339,11 @@ if (!isset($errorConexion) && isset($conexion)) {
             anotar('Contratos', 'error', 'Faltan tablas: ' . implode(', ', $faltanCt));
         } else {
             $estadosCt = array_column($conexion->query('SELECT nombre FROM estados_contrato')->fetch_all(MYSQLI_ASSOC), 'nombre');
-            $faltanEstadosCt = array_diff(['Borrador', 'Enviado', 'Visto', 'Firmado', 'Cancelado'], $estadosCt);
+            $faltanEstadosCt = array_diff(['Borrador', 'Enviado', 'Visto', 'Firmado por el cliente', 'Firmado', 'Cancelado'], $estadosCt);
+            // Firma de Innology (sql/031): sin estas columnas no se pueden ver ni firmar los contratos
+            if (columnasFaltantes($conexion, 'firmas', ['firmante', 'id_empleado']) !== [] || in_array('Firmado por el cliente', $faltanEstadosCt, true)) {
+                anotar('Firma de contratos', 'error', 'Ejecuta sql/031_contratos_firma_innology.sql: sin él no se abren ni se firman los contratos.');
+            }
             $hayFpdi = is_file(__DIR__ . '/../../vendor/setasign/fpdi/src/Fpdi.php');
             // PDF registrados que no están en /storage (p. ej. los del sistema anterior que no se han copiado)
             $sinArchivo = 0;

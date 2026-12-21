@@ -4,6 +4,17 @@ const escapar = (texto) => String(texto ?? '')
 
 const $ = (id) => document.getElementById(id);
 
+// Módulo de la base → cómo se llama en el menú lateral y qué incluye (mismo orden que el menú)
+const MENUS = [
+    ['Administración', 'Administración', 'Gestión de Usuarios, Bitácora de correos, Horas y Reportes'],
+    ['Noticias', 'Gestión de Noticias', 'publicar las noticias del Inicio'],
+    ['Tickets', 'Gestión de Soporte', 'Tickets, Documentos y Calendario'],
+    ['Contratos', 'Contratos', 'Panel, Todos los contratos, Clientes y Nuevo contrato'],
+    ['RH', 'Gestión de RH', 'Personal, Entrevistas, Registro de horas y Documentos'],
+    ['Comercial', 'Gestión Comercial', 'Clientes, Alianzas, Calendario y Documentos comerciales'],
+];
+const nombreMenu = (modulo) => MENUS.find(m => m[0] === modulo)?.[1] || modulo;
+
 /** "2026-12-08 10:35:00" → "08/12/2026 10:35" (sin fecha → "-") */
 function fechaLegible(sql) {
     if (!sql) return '-';
@@ -14,15 +25,15 @@ function fechaLegible(sql) {
 
 /*
  * Formulario de usuarios. Primero se elige el TIPO:
- *   - Empleado → nombre, apellidos, rol, perfil profesional, teléfono (+ módulos y países si el rol atiende tickets)
+ *   - Empleado → nombre, apellidos, rol, módulos de la intranet (se marcan los del rol y se pueden agregar o quitar),
+ *                perfil profesional, teléfono (+ módulos del ERP y países si tiene el módulo Tickets)
  *   - Cliente  → empresa, contacto, teléfono, país, dirección
  * Comunes: correo, estatus y contraseña. Las fechas las genera el sistema y solo se muestran al editar.
  */
 export class UserView {
     constructor() {
         this.tableBody = $('users-tbody');
-        // Roles que llevan módulos y países (los que atienden tickets). El controlador lo llena desde la base.
-        this.rolesConPerfil = new Set(['Consultor']);
+        this.modulosDeRol = () => [];   // módulos que da cada rol; el controlador lo conecta con la base
     }
 
     renderUsers(users) {
@@ -54,7 +65,7 @@ export class UserView {
                     <div style="font-weight: 600; color: var(--text-dark);">${escapar(user.nombre)}${user.solicitudClave ? ` <span class="badge-clave" title="Solicitó el ${escapar(fechaLegible(user.solicitudClave))}. Edítalo y asígnale una contraseña nueva.">🔑 Pidió nueva contraseña</span>` : ''}</div>
                     <div style="font-size: 0.75rem; color: var(--text-light);">${escapar(user.correo)}${user.telefono ? ' · ' + escapar(user.telefono) : ''}</div>
                 </td>
-                <td><span class="badge ${rolClass}" style="padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; color: white;">${escapar(esCliente ? 'Cliente' : user.rol)}</span></td>
+                <td><span class="badge ${rolClass}" style="padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; color: white;">${escapar(esCliente ? 'Cliente' : user.rol)}</span>${esCliente ? '' : this.diferenciaConRol(user)}</td>
                 <td>${detalle ? escapar(detalle) : '-'}</td>
                 <td><span class="${estadoClass}">${escapar(user.estado)}</span></td>
                 <td>
@@ -82,13 +93,68 @@ export class UserView {
         $('user-tipo-aviso').hidden = !bloquear;
         $('empleado-fields').style.display = tipo === 'empleado' ? '' : 'none';
         $('cliente-fields').style.display = tipo === 'cliente' ? '' : 'none';
-        this.toggleRoleFields(tipo === 'empleado' ? $('user-rol').value : '');
+        this.actualizarAccesos();
     }
 
-    /** Módulos y países del ERP: solo si el rol del empleado atiende tickets. */
-    toggleRoleFields(rol) {
+    /* ---------- Módulos de la intranet ---------- */
+    pintarModulos(modulos) {
+        const caja = $('user-accesos');
+        if (!caja) return;
+        const orden = (m) => { const i = MENUS.findIndex(x => x[0] === m); return i < 0 ? 99 : i; };
+        caja.innerHTML = [...modulos].sort((a, b) => orden(a) - orden(b)).map(m => {
+            const incluye = MENUS.find(x => x[0] === m)?.[2] || '';
+            return `
+            <label class="user-tipo-opcion" style="align-items: flex-start;"><input type="checkbox" value="${escapar(m)}" style="margin-top: 3px;">
+                <span><strong>${escapar(nombreMenu(m))}</strong> <small data-nota style="color: var(--text-light);"></small>
+                ${incluye ? `<small style="display: block; color: var(--text-light); line-height: 1.3;">${escapar(incluye)}</small>` : ''}</span></label>`;
+        }).join('');
+    }
+
+    accesosMarcados() {
+        return [...document.querySelectorAll('#user-accesos input:checked')].map(c => c.value);
+    }
+
+    /** Marca los módulos indicados (al elegir un rol, los de ese rol). */
+    marcarAccesos(modulos) {
+        document.querySelectorAll('#user-accesos input').forEach(c => { c.checked = modulos.includes(c.value); });
+        this.actualizarAccesos();
+    }
+
+    /** Dice qué viene del rol y qué se agregó o quitó, y muestra los datos de consultor solo si atiende tickets. */
+    actualizarAccesos() {
+        const delRol = this.modulosDeRol($('user-rol').value);
+        document.querySelectorAll('#user-accesos input').forEach(c => {
+            const suyo = delRol.includes(c.value);
+            c.closest('label').querySelector('[data-nota]').textContent =
+                suyo ? (c.checked ? '· de su rol' : '· quitado') : (c.checked ? '· adicional' : '');
+        });
         const campos = $('consultant-fields');
-        if (campos) campos.style.display = this.rolesConPerfil.has(rol) ? 'block' : 'none';
+        if (campos) campos.style.display = this.accesosMarcados().includes('Tickets') ? 'block' : 'none';
+    }
+
+    /** En la tabla, bajo el rol: "+ RH" (adicional) y "− Noticias" (quitado). */
+    diferenciaConRol(user) {
+        const delRol = this.modulosDeRol(user.rol);
+        const accesos = user.accesos || [];
+        const textos = [
+            ...accesos.filter(m => !delRol.includes(m)).map(m => '+ ' + nombreMenu(m)),
+            ...delRol.filter(m => !accesos.includes(m)).map(m => '− ' + nombreMenu(m)),
+        ];
+        return textos.length ? `<div style="font-size: 0.75rem; color: var(--text-light); margin-top: 4px;">${escapar(textos.join(', '))}</div>` : '';
+    }
+
+    /** Lo que ve un cliente: sus tickets y sus contratos (no se eligen, siempre son solo los suyos). */
+    accesoCliente(contratos) {
+        const caja = $('user-acceso-cliente');
+        if (!caja) return;
+        let texto = 'Se le asignan al crear la cuenta.';
+        if (contratos) {
+            const n = contratos.visibles;
+            texto = n === 0 ? 'todavía no tiene contratos enviados' : `${n} contrato${n === 1 ? '' : 's'} que le pertenece${n === 1 ? '' : 'n'}`;
+            if (contratos.borradores > 0) texto += ` (más ${contratos.borradores} en borrador, que verá cuando se le envíen)`;
+        }
+        caja.innerHTML = `<div><strong>Gestión de Soporte:</strong> sus tickets, documentos y reuniones</div>
+            <div><strong>Mis contratos:</strong> ${escapar(texto)}</div>`;
     }
 
     /* ---------- Llenar / leer el formulario ---------- */
@@ -104,6 +170,7 @@ export class UserView {
             $('user-telefono-cliente').value = user.telefono || '';
             $('user-direccion').value = user.direccion || '';
             $('user-pais-solicitante').value = user.paisSolicitante || '';
+            this.accesoCliente(user.contratos);
         } else {
             $('user-name').value = user.nombrePila || user.nombre || '';
             $('user-apellido-paterno').value = user.apellidoPaterno || '';
@@ -115,6 +182,7 @@ export class UserView {
             this.marcarChecks('dropdown-paises', user.paises || [], 'Seleccionar países...');
         }
         this.mostrarTipo(user.tipo, true);
+        if (!esCliente) this.marcarAccesos(user.accesos || []);
 
         // Fechas generadas por el sistema (solo lectura)
         $('user-fecha-creacion').textContent = fechaLegible(user.fechaCreacion);
@@ -158,7 +226,8 @@ export class UserView {
             };
         }
         const rol = v('user-rol');
-        const atiendeTickets = this.rolesConPerfil.has(rol);
+        const accesos = this.accesosMarcados();
+        const atiendeTickets = accesos.includes('Tickets');
         return {
             ...comunes,
             nombre: v('user-name'),
@@ -167,6 +236,7 @@ export class UserView {
             rol,
             perfil: v('user-perfil'),
             telefono: v('user-telefono-empleado'),
+            accesos,
             modulos: atiendeTickets ? checks('dropdown-modulos') : [],
             paises: atiendeTickets ? checks('dropdown-paises') : [],
         };
@@ -181,6 +251,8 @@ export class UserView {
         $('user-fechas').hidden = true;
         if ($('user-aviso-clave')) $('user-aviso-clave').hidden = true;
         this.mostrarTipo('empleado', false);
+        this.marcarAccesos([]);
+        this.accesoCliente(null);
         this.modoContrasena(true);
     }
 

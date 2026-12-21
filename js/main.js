@@ -97,15 +97,23 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     const grupoAdministracion = document.getElementById('grupo-menu-administracion');
     if (grupoAdministracion) grupoAdministracion.style.display = (esAdminTier || tieneNoticias) ? '' : 'none';
 
-    // Menú según los módulos del usuario. Documentos y Calendario los ve todo el mundo.
+    // Menú según los módulos del usuario: lo que no tiene no aparece, ni el nombre de su menú.
     const seccionRH = document.getElementById('titulo-rh')?.closest('.menu-section');
     if (seccionRH) seccionRH.style.display = tieneRH ? '' : 'none';
 
     const seccionComercial = document.getElementById('titulo-comercial')?.closest('.menu-section');
     if (seccionComercial) seccionComercial.style.display = tieneComercial ? '' : 'none';
 
-    const menuTickets = document.querySelector('.menu-item[data-target="view-tickets"]');
-    if (menuTickets) menuTickets.style.display = nivelTickets ? 'flex' : 'none';
+    // Gestión de Soporte = módulo Tickets: tickets, documentos y calendario. Quien no lo tiene no ve ni el nombre
+    // del menú (si es de Administración, solo ve ahí Horas y Reportes).
+    ['view-tickets', 'view-documentos', 'view-calendario'].forEach(vista => {
+        const item = document.querySelector(`.menu-item[data-target="${vista}"]`);
+        if (item) item.style.display = nivelTickets ? 'flex' : 'none';
+    });
+    const separadorSoporte = document.getElementById('separador-menu-soporte');
+    if (separadorSoporte) separadorSoporte.style.display = nivelTickets && esAdminTier ? '' : 'none';
+    const grupoSoporte = document.getElementById('grupo-menu-soporte');
+    if (grupoSoporte) grupoSoporte.style.display = nivelTickets || esAdminTier ? '' : 'none';
 
     const grupoContratos = document.getElementById('grupo-menu-contratos');
     if (grupoContratos) grupoContratos.style.display = nivelContratos ? '' : 'none';
@@ -158,7 +166,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         if (targetId.startsWith('view-com-') && !tieneComercial) {
             return;
         }
-        if ((targetId === 'view-tickets' || targetId === 'view-detalle-ticket') && !nivelTickets) {
+        if (['view-tickets', 'view-detalle-ticket', 'view-documentos', 'view-calendario'].includes(targetId) && !nivelTickets) {
             return;
         }
         if (targetId === 'view-noticias' && !tieneNoticias) {
@@ -341,13 +349,27 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         });
     }
 
+    // Documentos y reuniones son de Gestión de Soporte: sin ese módulo no se muestran sus accesos
     const btnQuickDocs = document.getElementById('btn-quick-docs');
-    if (btnQuickDocs) btnQuickDocs.addEventListener('click', () => switchView('view-documentos'));
+    if (btnQuickDocs) {
+        if (!nivelTickets) btnQuickDocs.style.display = 'none';
+        btnQuickDocs.addEventListener('click', () => switchView('view-documentos'));
+    }
 
     const btnQuickCalendar = document.getElementById('btn-quick-calendar');
-    if (btnQuickCalendar) btnQuickCalendar.addEventListener('click', () => switchView('view-calendario'));
+    if (btnQuickCalendar) {
+        if (!nivelTickets) btnQuickCalendar.style.display = 'none';
+        btnQuickCalendar.addEventListener('click', () => switchView('view-calendario'));
+    }
+
+    // Sin ningún acceso rápido visible, la tarjeta no se muestra vacía
+    const tarjetaAccesos = document.querySelector('.quick-access');
+    if (tarjetaAccesos && ![btnQuickTicket, btnQuickDocs, btnQuickCalendar].some(b => b && b.style.display !== 'none')) {
+        tarjetaAccesos.style.display = 'none';
+    }
 
     const linkVerCalendario = document.getElementById('link-ver-calendario');
+    if (linkVerCalendario && !nivelTickets) linkVerCalendario.style.display = 'none';
     if (linkVerCalendario) {
         linkVerCalendario.addEventListener('click', (e) => {
             e.preventDefault();

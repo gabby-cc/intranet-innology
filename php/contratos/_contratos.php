@@ -6,11 +6,12 @@ declare(strict_types=1);
  *
  * Usa las tablas que ya existían en la base: contratos, estados_contrato, documentos, firmas e historial_contratos.
  *
- * Flujo:  Borrador → Enviado → Visto → Firmado        (y Cancelado desde cualquiera menos Firmado)
- *   - Quien tiene el módulo Contratos (hoy solo el rol Administrador) crea el contrato con su PDF, lo envía y lo cancela.
+ * Flujo:  Borrador → Enviado → Visto → Firmado por el cliente → Firmado     (y Cancelado desde cualquiera menos Firmado)
+ *   - Quien tiene el módulo Contratos (Administrador y Jurídico) crea el contrato con su PDF, lo envía y lo cancela.
  *   - El cliente ve los suyos (nunca los borradores). Al abrir uno "Enviado" pasa a "Visto"; lo firma dibujando su firma.
- *   - Al firmar se genera una copia del PDF con una hoja de firma al final (el PDF original no se toca) y se avisa
- *     por la campana y por correo.
+ *   - Después firma Innology Services: solo un administrador (módulo Contratos + módulo Administración).
+ *   - Cada firma genera una copia del PDF con la hoja de firmas al final (el PDF original no se toca) y se avisa
+ *     por la campana y por correo. Una firma confirmada ya no se cambia.
  *
  * Los documentos viven en Google Drive (ver _drive.php y _documentos.php) o, si este entorno no lo tiene configurado, en
  * /storage/contratos. El navegador nunca los abre directo: pasan por archivo.php, que revisa el permiso.
@@ -26,6 +27,7 @@ require_once __DIR__ . '/_documentos.php';                    // dónde se guard
 const ESTADO_BORRADOR  = 'Borrador';
 const ESTADO_ENVIADO   = 'Enviado';
 const ESTADO_VISTO     = 'Visto';
+const ESTADO_FIRMA_CLIENTE = 'Firmado por el cliente';   // falta la firma de Innology (sql/031)
 const ESTADO_FIRMADO   = 'Firmado';
 const ESTADO_CANCELADO = 'Cancelado';
 
@@ -56,6 +58,18 @@ function exigirNivelContratos(array $sesion, string ...$niveles): string
         responder(403, ['ok' => false, 'error' => 'No tienes permiso para esta acción.']);
     }
     return $nivel;
+}
+
+/** Firma por Innology Services: solo un administrador (además del módulo Contratos, el módulo Administración). */
+function puedeFirmarInnology(array $sesion): bool
+{
+    return nivelContratos($sesion) === 'admin' && tieneModulo($sesion, MOD_ADMIN);
+}
+
+/** ¿Le toca firmar este contrato al usuario? Al cliente, cuando se lo enviaron; a Innology, cuando ya firmó el cliente. */
+function puedeFirmar(array $sesion, array $contrato): bool
+{
+    return nivelContratos($sesion) === 'cliente' ? $contrato['pendiente'] : ($contrato['faltaInnology'] && puedeFirmarInnology($sesion));
 }
 
 /** Respuesta de error de los endpoints de Contratos: datos mal (422), no se puede en ese estado (409), Drive (503). */
@@ -148,7 +162,8 @@ function contratoParaPantalla(array $f): array
         'fechaFirma'     => $f['fecha_firma'] !== null ? (string)$f['fecha_firma'] : null,
         // Sigue sin firmarse y ya pasó la fecha límite
         'vencido'        => $pendiente && $limite !== null && $limite < date('Y-m-d'),
-        'pendiente'      => $pendiente,
+        'pendiente'      => $pendiente,                              // falta la firma del cliente
+        'faltaInnology'  => $estado === ESTADO_FIRMA_CLIENTE,       // ya firmó el cliente; falta Innology
     ];
 }
 
@@ -205,21 +220,45 @@ function documentosContrato(mysqli $c, array $sesion, array $contrato): array
     ], $st->get_result()->fetch_all(MYSQLI_ASSOC));
 }
 
-/** Firma registrada del contrato (la imagen va como data URL, solo si es un PNG válido). */
-function firmaContrato(mysqli $c, int $idContrato): ?array
+/**
+ * Firmas del contrato: ['cliente' => ..., 'innology' => ...] (null la que falta). La imagen va como data URL, solo si
+ * es un PNG válido; en la de Innology va también el nombre de quien firmó.
+ */
+function firmasContrato(mysqli $c, int $idContrato): array
 {
-    $st = $c->prepare('SELECT firma_digital, fecha_firma, ip_firma FROM firmas WHERE id_contrato = ? ORDER BY fecha_firma DESC, id_firma DESC LIMIT 1');
+    $st = $c->prepare(
+        'SELECT f.firmante, f.firma_digital, f.fecha_firma, f.ip_firma, e.nombre, e.apellido_paterno, e.apellido_materno
+         FROM firmas f LEFT JOIN empleados e ON e.id_empleado = f.id_empleado
+         WHERE f.id_contrato = ? ORDER BY f.fecha_firma DESC, f.id_firma DESC'
+    );
     $st->bind_param('i', $idContrato);
     $st->execute();
-    $f = $st->get_result()->fetch_assoc();
-    if (!$f) {
-        return null;
+    $firmas = ['cliente' => null, 'innology' => null];
+    foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $f) {
+        $quien = $f['firmante'] === 'innology' ? 'innology' : 'cliente';
+        if ($firmas[$quien] !== null) {
+            continue;   // la más reciente
+        }
+        $imagen = (string)$f['firma_digital'];
+        $firmas[$quien] = [
+            'fecha'  => (string)$f['fecha_firma'],
+            'ip'     => (string)($f['ip_firma'] ?? ''),
+            'imagen' => preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]+$#', $imagen) ? $imagen : null,
+            'nombre' => $quien === 'innology' ? (nombreEmpleado($f['nombre'] ?? null, $f['apellido_paterno'] ?? null, $f['apellido_materno'] ?? null) ?: '—') : '',
+        ];
     }
-    $imagen = (string)$f['firma_digital'];
+    return $firmas;
+}
+
+/** Lo que necesita la pantalla del detalle de un contrato (lo devuelven detalle, adjuntar, documento y firmar). */
+function datosDetalleContrato(mysqli $c, array $sesion, array $contrato): array
+{
     return [
-        'fecha'  => (string)$f['fecha_firma'],
-        'ip'     => (string)($f['ip_firma'] ?? ''),
-        'imagen' => preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]+$#', $imagen) ? $imagen : null,
+        'contrato'    => $contrato,
+        'documentos'  => documentosContrato($c, $sesion, $contrato),
+        'firmas'      => firmasContrato($c, (int)$contrato['id']),
+        'historial'   => historialContrato($c, (int)$contrato['id']),
+        'puedeFirmar' => puedeFirmar($sesion, $contrato),
     ];
 }
 
@@ -285,30 +324,40 @@ function textoPdf(string $t): string
 }
 
 /**
- * Genera la copia firmada: todas las páginas del PDF original + una hoja de firma electrónica al final.
+ * Genera la copia firmada: todas las páginas del PDF original + la hoja de firmas electrónicas al final.
  * Si el PDF original no se puede leer (algunos PDF modernos usan una compresión que FPDI no abre), se genera
- * solo la hoja de firma como "constancia". El PDF original nunca se modifica.
+ * solo la hoja de firmas como "constancia". El PDF original nunca se modifica.
  *
  * $rutaOriginal = archivo en disco del PDF original (null si ya no existe).
+ * $firmas = bloques de la hoja, en orden:
+ *     ['titulo' => 'Firma del cliente', 'filas' => ['Firmante:' => ..., ...], 'png' => bytes de la imagen]
+ *     ['titulo' => 'Firma de Innology Services', 'pendiente' => 'texto']   ← la que todavía falta
+ * $final = true cuando ya firmaron las dos partes (cambia el nombre del archivo).
  * Devuelve ['ruta' => ruta en /storage, 'nombre' => nombre para descargar, 'completo' => bool, 'hash' => sha256].
  * Lanza excepción si no se pudo generar nada (la firma igual queda registrada).
  */
-function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOriginal, string $png, string $ip, string $fechaFirma): array
+function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOriginal, array $firmas, bool $final): array
 {
     require_once __DIR__ . '/../../vendor/autoload.php';
 
     $hashOriginal = $rutaOriginal !== null && is_file($rutaOriginal) ? hash_file('sha256', $rutaOriginal) : '';
 
-    // La firma se acomoda en un recuadro de 102 × 40 mm sin deformarla
-    $dim = unpack('Nancho/Nalto', substr($png, 16, 8));
-    $escala = min(102 / $dim['ancho'], 40 / $dim['alto']);
-    $anchoFirma = $dim['ancho'] * $escala;
-    $altoFirma = $dim['alto'] * $escala;
-
-    $tmpFirma = tempnam(sys_get_temp_dir(), 'firma');
-    file_put_contents($tmpFirma, $png);
+    $temporales = [];
     try {
-        $hoja = static function (\setasign\Fpdi\Fpdi $pdf) use ($contrato, $tmpFirma, $ip, $fechaFirma, $hashOriginal, $anchoFirma, $altoFirma): void {
+        // Cada firma se acomoda en un recuadro de 84 × 28 mm sin deformarla
+        foreach ($firmas as $i => $f) {
+            if (!isset($f['png'])) {
+                continue;
+            }
+            $tmp = (string)tempnam(sys_get_temp_dir(), 'firma');
+            file_put_contents($tmp, $f['png']);
+            $temporales[] = $tmp;
+            $dim = unpack('Nancho/Nalto', substr($f['png'], 16, 8));
+            $escala = min(84 / $dim['ancho'], 28 / $dim['alto']);
+            $firmas[$i] += ['archivo' => $tmp, 'ancho' => $dim['ancho'] * $escala, 'alto' => $dim['alto'] * $escala];
+        }
+
+        $hoja = static function (\setasign\Fpdi\Fpdi $pdf) use ($contrato, $firmas, $hashOriginal): void {
             $pdf->AddPage('P', 'Letter');
             $pdf->SetMargins(20, 20, 20);
             $pdf->SetAutoPageBreak(true, 18);
@@ -317,37 +366,51 @@ function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOr
             $pdf->SetXY(20, 18);
             $pdf->SetTextColor(17, 24, 39);
             $pdf->SetFont('Helvetica', 'B', 17);
-            $pdf->Cell(0, 9, textoPdf('Hoja de firma electrónica'), 0, 1);
+            $pdf->Cell(0, 9, textoPdf('Hoja de firmas electrónicas'), 0, 1);
             $pdf->SetFont('Helvetica', '', 10);
             $pdf->SetTextColor(107, 114, 128);
             $pdf->Cell(0, 6, textoPdf('Innology Services · Contrato ' . $contrato['folio']), 0, 1);
-            $pdf->Ln(6);
+            $pdf->Ln(4);
 
             $fila = static function (string $etiqueta, string $valor) use ($pdf): void {
                 $pdf->SetFont('Helvetica', 'B', 10);
                 $pdf->SetTextColor(75, 85, 99);
-                $pdf->Cell(42, 7, textoPdf($etiqueta), 0, 0);
+                $pdf->Cell(44, 6, textoPdf($etiqueta), 0, 0);
                 $pdf->SetFont('Helvetica', '', 10);
                 $pdf->SetTextColor(17, 24, 39);
-                $pdf->MultiCell(0, 7, textoPdf($valor), 0, 'L');
+                $pdf->MultiCell(0, 6, textoPdf($valor), 0, 'L');
             };
             $fila('Folio:', $contrato['folio']);
             $fila('Contrato:', $contrato['titulo']);
             $fila('Empresa:', $contrato['empresa']);
-            $fila('Firmante:', $contrato['contacto']);
-            $fila('Correo:', $contrato['correoCliente']);
-            $fila('Fecha y hora:', date('d/m/Y H:i:s', strtotime($fechaFirma)) . ' (hora del centro de México)');
-            $fila('Dirección IP:', $ip !== '' ? $ip : 'No disponible');
-            $pdf->Ln(6);
 
-            $pdf->SetFont('Helvetica', 'B', 10);
-            $pdf->SetTextColor(75, 85, 99);
-            $pdf->Cell(0, 7, 'Firma:', 0, 1);
-            $y = $pdf->GetY() + 2;
-            $pdf->SetDrawColor(209, 213, 219);
-            $pdf->Rect(20, $y, 110, 46);
-            $pdf->Image($tmpFirma, 24 + (102 - $anchoFirma) / 2, $y + 3 + (40 - $altoFirma) / 2, $anchoFirma, $altoFirma, 'PNG');
-            $pdf->SetXY(20, $y + 50);
+            foreach ($firmas as $f) {
+                if ($pdf->GetY() > 190) {
+                    $pdf->AddPage('P', 'Letter');   // que el recuadro de la firma no se parta entre dos hojas
+                }
+                $pdf->Ln(4);
+                $pdf->SetDrawColor(229, 231, 235);
+                $pdf->Line(20, $pdf->GetY(), 196, $pdf->GetY());
+                $pdf->Ln(2);
+                $pdf->SetFont('Helvetica', 'B', 12);
+                $pdf->SetTextColor(17, 24, 39);
+                $pdf->Cell(0, 8, textoPdf($f['titulo']), 0, 1);
+                if (isset($f['pendiente'])) {
+                    $pdf->SetFont('Helvetica', '', 10);
+                    $pdf->SetTextColor(107, 114, 128);
+                    $pdf->MultiCell(0, 6, textoPdf($f['pendiente']), 0, 'L');
+                    continue;
+                }
+                foreach ($f['filas'] as $etiqueta => $valor) {
+                    $fila($etiqueta, (string)$valor);
+                }
+                $y = $pdf->GetY() + 2;
+                $pdf->SetDrawColor(209, 213, 219);
+                $pdf->Rect(20, $y, 92, 32);
+                $pdf->Image($f['archivo'], 24 + (84 - $f['ancho']) / 2, $y + 2 + (28 - $f['alto']) / 2, $f['ancho'], $f['alto'], 'PNG');
+                $pdf->SetXY(20, $y + 34);
+            }
+            $pdf->Ln(4);
 
             if ($hashOriginal !== '') {
                 $pdf->SetFont('Helvetica', 'B', 9);
@@ -361,7 +424,7 @@ function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOr
             $pdf->SetFont('Helvetica', '', 9);
             $pdf->SetTextColor(107, 114, 128);
             $pdf->MultiCell(0, 5, textoPdf(
-                'El firmante declaró haber leído, comprendido y aceptado el contenido del contrato al firmarlo '
+                'Cada firmante declaró haber leído, comprendido y aceptado el contenido del contrato al firmarlo '
                 . 'electrónicamente desde la intranet de Innology Services con su usuario y contraseña.'
             ), 0, 'L');
         };
@@ -393,11 +456,15 @@ function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOr
         $archivo = bin2hex(random_bytes(16)) . '.pdf';
         $pdf->Output('F', $dir . '/' . $archivo);
     } finally {
-        @unlink($tmpFirma);
+        foreach ($temporales as $tmp) {
+            @unlink($tmp);
+        }
     }
 
     $base = $docOriginal !== null ? pathinfo((string)$docOriginal['nombre_archivo'], PATHINFO_FILENAME) : $contrato['folio'];
-    $nombre = $completo ? "{$base} (firmado).pdf" : "Constancia de firma {$contrato['folio']}.pdf";
+    $nombre = $completo
+        ? ($final ? "{$base} (firmado).pdf" : "{$base} (firmado por el cliente).pdf")
+        : ($final ? "Constancia de firmas {$contrato['folio']}.pdf" : "Constancia de firma del cliente {$contrato['folio']}.pdf");
     return [
         'ruta'     => CARPETA_CONTRATOS . '/' . $archivo,
         'nombre'   => mb_substr($nombre, 0, 255),

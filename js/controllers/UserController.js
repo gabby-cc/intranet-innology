@@ -31,8 +31,10 @@ export class UserController {
         });
         const selectRol = document.getElementById('user-rol');
         if (selectRol) {
-            selectRol.addEventListener('change', (e) => this.view.toggleRoleFields(e.target.value));
+            // Al elegir el rol se marcan sus módulos; después se pueden agregar o quitar
+            selectRol.addEventListener('change', (e) => this.view.marcarAccesos(this.model.modulosDeRol(e.target.value)));
         }
+        document.getElementById('user-accesos')?.addEventListener('change', () => this.view.actualizarAccesos());
 
         const form = document.getElementById('user-form');
         if (form) {
@@ -107,8 +109,9 @@ export class UserController {
     llenarRoles() {
         const nombres = this.model.roles().map(r => r.nombre);
 
-        // los roles que atienden tickets (módulo Tickets) llevan módulos y países del ERP
-        this.view.rolesConPerfil = new Set(this.model.rolesConPerfil());
+        // Casillas de "Módulos de la intranet" y qué módulos da cada rol
+        this.view.modulosDeRol = (nombre) => this.model.modulosDeRol(nombre);
+        this.view.pintarModulos(this.model.modulosIntranet());
 
         const selectRol = document.getElementById('user-rol');
         if (selectRol) {
@@ -290,6 +293,7 @@ export class UserController {
             if (!d.nombre) return 'Escribe el nombre del empleado.';
             if (!d.apellidoPaterno) return 'El apellido paterno es obligatorio.';
             if (!d.rol) return 'Selecciona el rol del empleado.';
+            if (d.accesos.length === 0) return 'Marca al menos un módulo: sin módulos no podría entrar a la intranet.';
         }
         if (!d.correo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correo)) return 'Escribe un correo electrónico válido.';
         if (d.telefono && !/^\+?[0-9 ()\-.]{7,20}$/.test(d.telefono)) return 'El teléfono solo puede tener números, espacios, +, - y paréntesis (7 a 20 caracteres).';

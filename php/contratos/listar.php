@@ -21,10 +21,11 @@ try {
 
     $contratos = consultarContratos($conexion, $sesion);
 
-    $resumen = ['total' => count($contratos), 'pendientes' => 0, 'firmados' => 0, 'borradores' => 0, 'cancelados' => 0, 'vencidos' => 0];
+    $resumen = ['total' => count($contratos), 'pendientes' => 0, 'faltaInnology' => 0, 'firmados' => 0, 'borradores' => 0, 'cancelados' => 0, 'vencidos' => 0];
     foreach ($contratos as $ct) {
         match ($ct['estado']) {
             ESTADO_FIRMADO   => $resumen['firmados']++,
+            ESTADO_FIRMA_CLIENTE => $resumen['faltaInnology']++,   // el cliente ya firmó: ya no es "por firmar" para él
             ESTADO_BORRADOR  => $resumen['borradores']++,
             ESTADO_CANCELADO => $resumen['cancelados']++,
             default          => $resumen['pendientes']++,

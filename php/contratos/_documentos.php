@@ -131,14 +131,14 @@ function contenidoDocumento(mysqli $c, array $doc): ?string
 }
 
 /**
- * Con un contrato firmado no se elimina nada: es evidencia. Antes de firmarse, los anexos se pueden quitar siempre,
+ * Con un contrato firmado (aunque sea solo por el cliente) no se elimina nada: es evidencia. Antes de firmarse, los anexos se pueden quitar siempre,
  * y el PDF del contrato solo en Borrador o Cancelado (si el cliente ya lo está viendo, se cancela).
  */
 function puedeEliminarDocumento(array $contrato, string $tipo): bool
 {
     return match ($contrato['estado']) {
         ESTADO_BORRADOR, ESTADO_CANCELADO => true,
-        ESTADO_FIRMADO => false,
+        ESTADO_FIRMADO, ESTADO_FIRMA_CLIENTE => false,
         default => $tipo === TIPO_ANEXO,
     };
 }

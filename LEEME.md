@@ -178,7 +178,14 @@ WHERE r.nombre = 'Supervisor' AND m.nombre IN ('Tickets', 'Administración');
 
 El rol nuevo aparece solo en Gestión de Usuarios. No hay que cambiar código.
 
-### Excepción para una persona (ejemplo)
+### Excepción para una persona
+
+Se hace en **Gestión de Usuarios**, al crear o editar a un empleado: en **Módulos de la intranet** (cada casilla lleva el nombre de
+su menú: Administración, Gestión de Noticias, Gestión de Soporte, Contratos, Gestión de RH, Gestión Comercial) se marcan solos los
+de su rol y se pueden agregar o quitar. En el menú lateral solo aparecen los menús que tiene: sin **Gestión de Soporte** (módulo
+Tickets) tampoco ve Documentos ni Calendario. Los clientes no eligen módulos: ven sus tickets y, en Mis contratos, solo los suyos. En `usuario_permisos` queda solo la diferencia con el rol. La persona lo ve al recargar la página.
+Al cambiarle el rol se vuelven a marcar los del rol nuevo. Nadie puede quitarse a sí mismo Administración, y siempre debe
+quedar un administrador. También se puede hacer en la base:
 
 ```sql
 -- darle RH a un empleado cuyo rol no lo tiene
@@ -245,7 +252,8 @@ Administración, puede editarla. Las reuniones se agendan con al menos un día d
 ## Contratos
 
 Menú **Contratos** (`php/contratos/`, `js/controllers/ContratosController.js`). Usa las tablas que ya existían en la base
-(`contratos`, `estados_contrato`, `documentos`, `firmas`, `historial_contratos`); los scripts son el de permisos (`sql/028`) y el de Google Drive (`sql/030`).
+(`contratos`, `estados_contrato`, `documentos`, `firmas`, `historial_contratos`); los scripts son el de permisos (`sql/028`), el de Google Drive (`sql/030`)
+y el de la firma de Innology (`sql/031`).
 
 - **Quién:** solo los roles **Administrador** y **Jurídico** tienen el módulo **Contratos** (`sql/028_contratos_juridico.sql`;
   los demás roles no ven el menú y `php/contratos/` les responde 403). Ellos ven todos, crean, envían y cancelan. Cada **cliente** ve los suyos en **Mis contratos** (nunca los borradores) y los firma.
@@ -253,16 +261,23 @@ Menú **Contratos** (`php/contratos/`, `js/controllers/ContratosController.js`).
   y clientes recientes; todo es clicable), **Todos los contratos** (con filtros), **Clientes** (lista, detalle con sus contratos,
   nuevo, editar y activar/desactivar) y **Nuevo contrato**. Los clientes son los mismos de Gestión de Usuarios: se guardan con
   `php/usuarios/guardar.php` y `estado.php`, que con el módulo Contratos (sin Administración) solo dejan tocar clientes.
-- **Flujo:** Borrador → Enviado → Visto (cuando el cliente lo abre) → Firmado. Cualquiera menos Firmado se puede Cancelar
+- **Flujo:** Borrador → Enviado → Visto (cuando el cliente lo abre) → Firmado por el cliente → Firmado (cuando firma Innology).
+  Cualquiera menos Firmado se puede Cancelar
   (con motivo opcional). Todo movimiento queda en `historial_contratos`. Folio consecutivo por año: `CT-2026-0001`.
 - **Nuevo contrato:** (también desde el detalle del cliente, ya con él elegido) cliente activo, título, descripción, fecha límite y el PDF (máx. 10 MB, se revisa que sea PDF de verdad).
   Queda en Borrador; el cliente lo ve hasta que se le envía.
-- **Firma:** el cliente dibuja su firma (mouse o dedo) y confirma que leyó y acepta. Se guardan la imagen (`firmas.firma_digital`),
-  la fecha, la hora y la IP. Se genera una **copia del PDF con una hoja de firma al final** (datos del firmante, firma y la huella
-  SHA-256 del PDF que firmó); el PDF original no se modifica. La huella del PDF firmado queda en el historial. Si el PDF original
-  usa un formato que la librería no puede leer, se genera solo la hoja como "Constancia de firma" y la firma vale igual.
-- **Avisos:** al enviar, campana y correo al cliente con el enlace `intranet.html#contrato=CT-…`. Al firmar, campana y correo
-  (con el PDF firmado adjunto) a quienes tienen el módulo Contratos, y correo al cliente con su copia. Si el correo falla,
+- **Firma (dos partes):** primero el **cliente** y después **Innology Services**, que solo la puede hacer un **administrador**
+  (módulo Contratos + módulo Administración; Jurídico no firma). Las dos se hacen en el detalle del contrato («Firmar contrato» /
+  «Firmar por Innology»): se dibuja la firma (mouse o dedo), se puede **borrar y volver a firmar** las veces que haga falta, y al
+  **confirmar** ya no se puede cambiar (el servidor no acepta una segunda firma). Cada firma guarda la imagen
+  (`firmas.firma_digital`), quién (`firmas.firmante` = cliente/innology, `id_cliente` o `id_empleado`), la fecha, la hora y la IP.
+  Cada vez se genera una **copia del PDF con la hoja de firmas al final** (datos de cada firmante, su firma y la huella SHA-256 del
+  PDF original); el original no se modifica. Tras la del cliente, la hoja dice que falta Innology; tras la de Innology, trae las
+  dos. Si el PDF original cambió desde que se guardó, no se firma. Si el PDF usa un formato que la librería no puede leer, se
+  genera solo la hoja como "Constancia" y la firma vale igual. Los contratos firmados antes de `sql/031` se quedan "Firmado".
+- **Avisos:** al enviar, campana y correo al cliente con el enlace `intranet.html#contrato=CT-…`. Cuando firma el cliente,
+  campana y correo (con la copia firmada por él) a quienes tienen el módulo Contratos, y al cliente un aviso de que falta
+  Innology. Cuando firma Innology, campana y correo al cliente y a ellos con el PDF firmado por ambas partes. Si el correo falla,
   el contrato sigue su curso. Salen de la cuenta general (`php/correo_config.php`) con la plantilla de los tickets.
 - **Archivos:** Google Drive (ver abajo) o, si el entorno no lo tiene configurado, `/storage/contratos`. El navegador no los abre
   directo: `php/contratos/archivo.php` revisa el permiso.

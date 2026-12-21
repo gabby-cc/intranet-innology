@@ -89,6 +89,17 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
             }
         }
 
+        // Módulos de la intranet que tiene cada quien: los de su rol más sus permisos propios (usuario_permisos)
+        $accesosPorEmpleado = [];
+        if ($completo) {
+            foreach ($c->query(
+                'SELECT e.id_empleado, m.nombre FROM empleados e INNER JOIN modulos m ON m.activo = 1
+                 WHERE ' . sqlEmpleadoTieneModulo('e', 'm') . ' ORDER BY m.nombre'
+            )->fetch_all(MYSQLI_ASSOC) as $f) {
+                $accesosPorEmpleado[(int)$f['id_empleado']][] = $f['nombre'];
+            }
+        }
+
         foreach ($filas as $f) {
             $id = (int)$f['id_empleado'];
             $usuarios[] = [
@@ -105,6 +116,7 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
                 'fechaAlta'       => substr((string)$f['fecha_creacion'], 0, 10),
                 'perfil'          => (string)($f['perfil'] ?? ''),
                 'modulos'         => $modulosPorEmpleado[$id] ?? [],
+                'accesos'         => $accesosPorEmpleado[$id] ?? [],
                 'paises'          => $paisesPorEmpleado[$id] ?? [],
                 'empresa'         => '',
                 'paisSolicitante' => '',
@@ -136,9 +148,21 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
              . (count($cond) ? ' WHERE ' . implode(' AND ', $cond) : '')
         )->fetch_all(MYSQLI_ASSOC);
 
+        // Contratos de cada cliente: los que ya ve en "Mis contratos" y los borradores que todavía no se le envían
+        $contratosPorCliente = [];
+        if ($completo && usrExisteTabla($c, 'contratos')) {
+            foreach ($c->query(
+                "SELECT ct.id_cliente, SUM(ec.nombre <> 'Borrador') AS visibles, SUM(ec.nombre = 'Borrador') AS borradores
+                 FROM contratos ct INNER JOIN estados_contrato ec ON ec.id_estado = ct.id_estado GROUP BY ct.id_cliente"
+            )->fetch_all(MYSQLI_ASSOC) as $f) {
+                $contratosPorCliente[(int)$f['id_cliente']] = ['visibles' => (int)$f['visibles'], 'borradores' => (int)$f['borradores']];
+            }
+        }
+
         foreach ($filas as $f) {
             $usuarios[] = [
                 'id'              => idUsuarioPantalla('cliente', (int)$f['id_cliente']),
+                'contratos'       => $contratosPorCliente[(int)$f['id_cliente']] ?? ['visibles' => 0, 'borradores' => 0],
                 'tipo'            => 'cliente',
                 'idRol'           => null,
                 'rol'             => ROL_CLIENTE,
@@ -151,6 +175,7 @@ function consultarUsuarios(mysqli $c, bool $completo, ?string $soloTipo = null, 
                 'fechaAlta'       => substr((string)$f['fecha_registro'], 0, 10),
                 'perfil'          => '',
                 'modulos'         => [],
+                'accesos'         => [],
                 'paises'          => [],
                 'empresa'         => (string)$f['nombre_empresa'],
                 'paisSolicitante' => (string)($f['pais'] ?? ''),
@@ -269,6 +294,43 @@ function guardarExtrasConsultor(mysqli $c, int $idEmpleado, array $modulos, arra
         foreach ($paises as $pais) {
             $st->bind_param('is', $idEmpleado, $pais);
             $st->execute();
+        }
+    }
+}
+
+/** Módulos activos de la intranet: [id_modulo => nombre]. */
+function modulosIntranet(mysqli $c): array
+{
+    return array_column($c->query('SELECT id_modulo, nombre FROM modulos WHERE activo = 1 ORDER BY nombre')->fetch_all(MYSQLI_ASSOC), 'nombre', 'id_modulo');
+}
+
+/** Nombres de los módulos activos que concede un rol. */
+function modulosDeRol(mysqli $c, int $idRol): array
+{
+    $st = $c->prepare('SELECT m.nombre FROM roles_modulos rm INNER JOIN modulos m ON m.id_modulo = rm.id_modulo WHERE rm.id_rol = ? AND m.activo = 1');
+    $st->bind_param('i', $idRol);
+    $st->execute();
+    return array_column($st->get_result()->fetch_all(MYSQLI_ASSOC), 'nombre');
+}
+
+/**
+ * Deja al empleado exactamente con los módulos $accesos. En usuario_permisos solo se guarda la diferencia con su rol
+ * (1 = adicional, 0 = quitado): así, si después cambian los módulos del rol, los demás le siguen llegando.
+ */
+function guardarAccesos(mysqli $c, int $idEmpleado, int $idRol, array $accesos): void
+{
+    $delRol = modulosDeRol($c, $idRol);
+    $borrar = $c->prepare('DELETE FROM usuario_permisos WHERE id_empleado = ? AND id_modulo = ?');
+    $poner = $c->prepare('INSERT INTO usuario_permisos (id_empleado, id_modulo, puede_ver) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE puede_ver = VALUES(puede_ver)');
+    foreach (modulosIntranet($c) as $idModulo => $nombre) {
+        $quiere = in_array($nombre, $accesos, true);
+        if ($quiere === in_array($nombre, $delRol, true)) {
+            $borrar->bind_param('ii', $idEmpleado, $idModulo);
+            $borrar->execute();
+        } else {
+            $puede = (int)$quiere;
+            $poner->bind_param('iii', $idEmpleado, $idModulo, $puede);
+            $poner->execute();
         }
     }
 }

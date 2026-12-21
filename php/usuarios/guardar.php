@@ -9,7 +9,9 @@ declare(strict_types=1);
  *
  *   tipo = "empleado" → tabla `empleados`
  *       { nombre, apellidoPaterno, apellidoMaterno?, correo, password, rol (de la tabla `roles`),
- *         perfil?, telefono?, estado, modulos?[], paises?[] }      (módulos y países: solo roles con Tickets)
+ *         perfil?, telefono?, estado, accesos?[],
+ *         modulos?[], paises?[] }      (módulos del ERP y países: solo si tiene el módulo Tickets)
+ *       accesos = módulos de la intranet que podrá usar. Si no llega, conserva los de su rol y sus permisos propios.
  *
  *   tipo = "cliente"  → tabla `clientes`
  *       { empresa, contacto, correo, password, telefono?, direccion?, paisSolicitante?, estado }
@@ -106,6 +108,16 @@ try {
             throw new InvalidArgumentException('Selecciona un rol válido.');
         }
         $idRol = (int)$fila['id_rol'];
+
+        $accesos = array_key_exists('accesos', $in) ? $lista('accesos') : null;
+        if ($accesos !== null) {
+            if (array_diff($accesos, modulosIntranet($conexion)) !== []) {
+                throw new InvalidArgumentException('Uno de los módulos ya no existe. Recarga la página e intenta de nuevo.');
+            }
+            if ($accesos === []) {
+                throw new InvalidArgumentException('Marca al menos un módulo: sin módulos no podría entrar a la intranet.');
+            }
+        }
     } else {
         $empresa = $txt('empresa');
         // "contacto" es el campo nuevo; "nombre" se acepta por compatibilidad con la versión anterior
@@ -166,8 +178,11 @@ try {
             if ($cambiaRol) {
                 throw new InvalidArgumentException('No puedes cambiar tu propio rol.');
             }
+            if ($accesos !== null && !in_array(MOD_ADMIN, $accesos, true)) {
+                throw new InvalidArgumentException('No puedes quitarte a ti mismo el módulo Administración.');
+            }
         }
-        if ($cambiaRol || $desactiva) {
+        if ($desactiva || ($accesos !== null ? !in_array(MOD_ADMIN, $accesos, true) : $cambiaRol)) {
             exigirQueQuedeAdmin($conexion, $idReg);
         }
     }
@@ -227,11 +242,12 @@ try {
                 $st->execute();
             }
 
-            // Módulos del ERP y países: solo para los roles que atienden tickets; a los demás se les limpian
-            $atiendeTickets = (int)$conexion->query(
-                'SELECT COUNT(*) FROM roles_modulos rm INNER JOIN modulos m ON m.id_modulo = rm.id_modulo
-                 WHERE rm.id_rol = ' . (int)$idRol . " AND m.nombre = '" . $conexion->real_escape_string(MOD_TICKETS) . "'"
-            )->fetch_row()[0] > 0;
+            if ($accesos !== null) {
+                guardarAccesos($conexion, $idReg, $idRol, $accesos);
+            }
+
+            // Módulos del ERP y países: solo para quien atiende tickets (por su rol o por permiso propio); a los demás se les limpian
+            $atiendeTickets = in_array(MOD_TICKETS, modulosDeEmpleado($conexion, $idReg), true);
             guardarExtrasConsultor($conexion, $idReg, $atiendeTickets ? $lista('modulos') : [], $atiendeTickets ? $lista('paises') : []);
 
         } else {
@@ -287,6 +303,7 @@ try {
     bitacoraSistema(
         $conexion, $tipo === 'empleado' ? 'empleados' : 'clientes', $idReg, $editando ? 'UPDATE' : 'INSERT',
         ($editando ? 'Usuario modificado: ' : 'Usuario creado: ') . $correo
+            . ($tipo === 'empleado' && $accesos !== null ? ' · Módulos: ' . implode(', ', $accesos) : '')
             . ($solicitudesAtendidas > 0 ? ' (se le asignó nueva contraseña por su solicitud)' : ''),
         (int)$sesion['id']
     );

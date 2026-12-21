@@ -45,6 +45,7 @@ try {
         'usuarios'   => consultarUsuarios($conexion, true),
         'roles'      => array_values($roles),
         'rolCliente' => ROL_CLIENTE,
+        'modulosIntranet' => array_values(modulosIntranet($conexion)),
         'paises'     => array_column($conexion->query('SELECT nombre FROM cat_paises WHERE activo = 1 ORDER BY nombre')->fetch_all(MYSQLI_ASSOC), 'nombre'),
         'perfiles'   => PERFILES_CONSULTOR,
         'modulosErp' => MODULOS_ERP,
