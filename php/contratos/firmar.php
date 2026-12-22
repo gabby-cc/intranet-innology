@@ -67,6 +67,7 @@ try {
     // Bloques de la hoja de firmas
     $bloqueCliente = static fn(string $png, string $fecha, string $ip): array => [
         'titulo' => 'Firma del cliente',
+        'campo'  => 'firma_cliente',
         'filas'  => ['Firmante:' => $contrato['contacto'], 'Correo:' => $contrato['correoCliente'],
                      'Fecha y hora:' => $fechaPdf($fecha), 'Dirección IP:' => $ip !== '' ? $ip : 'No disponible'],
         'png'    => $png,
@@ -85,6 +86,7 @@ try {
             $bloqueCliente(bytesDeFirma($firmaCliente['imagen']), $firmaCliente['fecha'], $firmaCliente['ip']),
             [
                 'titulo' => 'Firma de Innology Services',
+                'campo'  => 'firma_innology',
                 'filas'  => ['Firmante:' => $sesion['nombre'], 'En representación de:' => 'Innology Services',
                              'Fecha y hora:' => $fechaPdf($ahora), 'Dirección IP:' => $ip !== '' ? $ip : 'No disponible'],
                 'png'    => $png,
@@ -109,7 +111,9 @@ try {
     // La copia firmada se arma antes de guardar nada; si falla, la firma se registra igual (sin copia)
     $firmado = null;
     try {
-        $firmado = generarPdfFirmado($contrato, $docOriginal, $tmpOriginal, $bloques, !$esCliente);
+        // Dentro del contrato: las firmas en sus recuadros y, cuando ya firmaron las dos partes, la fecha (sql/032)
+        $ubicacion = $docOriginal !== null ? ubicacionFirmas($conexion, (int)$docOriginal['id_documento']) : [];
+        $firmado = generarPdfFirmado($contrato, $docOriginal, $tmpOriginal, $bloques, !$esCliente, $ubicacion, $esCliente ? null : $ahora);
         $rutaFirmado = $firmado['ruta'];
     } catch (Throwable $e) {
         error_log('[Innology] Contrato ' . $contrato['folio'] . ': no se pudo generar el PDF firmado: ' . $e->getMessage());

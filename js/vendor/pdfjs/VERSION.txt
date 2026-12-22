@@ -1,0 +1,1 @@
+pdfjs-dist 4.10.38 (https://github.com/mozilla/pdf.js), Apache-2.0. Copiados de build/pdf.min.mjs y build/pdf.worker.min.mjs con extensión .js para que cualquier servidor los entregue como JavaScript.

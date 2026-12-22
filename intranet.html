@@ -1989,6 +1989,11 @@
                             <input type="file" id="dc-adjuntar-archivo" class="form-control" aria-label="Documento por adjuntar" style="flex: 1; min-width: 200px; padding: 6px; background: #FAFAFA;">
                             <button type="button" class="btn-secondary" id="btn-adjuntar-documento" style="width: auto;">Adjuntar</button>
                         </div>
+                        <!-- Dónde van las firmas y la fecha dentro del PDF (sql/032) -->
+                        <div id="dc-ubicacion" data-solo-admin style="display: none; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 15px; padding: 10px 12px; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 6px;">
+                            <span id="dc-ubicacion-texto" style="font-size: 0.85rem; color: #374151; min-width: 0;"></span>
+                            <button type="button" class="btn-secondary" id="btn-ubicar-firmas" style="width: auto; padding: 6px 12px; font-size: 0.85rem;">Ubicar firmas en el PDF</button>
+                        </div>
                         <iframe id="dc-visor" title="Vista previa del contrato" style="width: 100%; height: 520px; border: 1px solid #E5E7EB; border-radius: 6px; background: #F9FAFB; display: none;"></iframe>
                     </div>
 
@@ -2047,6 +2052,30 @@
                     <div class="modal-footer">
                         <button class="btn-secondary" id="btn-cancelar-firma">Cancelar</button>
                         <button class="btn-primary" style="width: auto;" id="btn-confirmar-firma">Confirmar firma</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ubicar las firmas y la fecha dentro del PDF (solo el módulo Contratos; js/contratos/UbicarFirmas.js) -->
+            <div class="modal-overlay" id="ubicar-modal">
+                <div class="modal-content" style="max-width: 1000px; width: 96vw; height: 94vh; max-height: 94vh; display: flex; flex-direction: column;">
+                    <div class="modal-header">
+                        <h2>Firmas dentro del contrato <span id="ubicar-folio"></span></h2>
+                        <button class="modal-close" id="btn-cerrar-ubicar">✕</button>
+                    </div>
+                    <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px; min-height: 0; flex: 1; overflow: hidden;">
+                        <p id="ubicar-aviso" style="margin: 0; font-size: 0.88rem; color: #374151;"></p>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between;">
+                            <div id="ubicar-campos" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;"></div>
+                            <button type="button" class="btn-secondary" id="btn-ubicar-buscar" style="width: auto; padding: 6px 12px; font-size: 0.85rem;">Buscar otra vez</button>
+                        </div>
+                        <div id="ubicar-paginas" style="flex: 1; min-height: 0; overflow: auto; background: #E5E7EB; border-radius: 8px; padding: 22px 16px 16px;"></div>
+                        <p style="margin: 0; font-size: 0.78rem; color: #6B7280;">Al firmar, cada firma se dibuja en su recuadro y, cuando firman las dos partes, la fecha se escribe en el suyo. Las firmas también van en la hoja de firmas al final.</p>
+                    </div>
+                    <div class="modal-footer" style="flex-wrap: wrap;">
+                        <button class="btn-secondary" id="btn-ubicar-cancelar">Cancelar</button>
+                        <button class="btn-secondary" id="btn-ubicar-sin" style="display: none;">Enviar sin firmas en el contrato</button>
+                        <button class="btn-primary" style="width: auto;" id="btn-ubicar-guardar">Guardar</button>
                     </div>
                 </div>
             </div>

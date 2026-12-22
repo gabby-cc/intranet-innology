@@ -250,16 +250,69 @@ function firmasContrato(mysqli $c, int $idContrato): array
     return $firmas;
 }
 
-/** Lo que necesita la pantalla del detalle de un contrato (lo devuelven detalle, adjuntar, documento y firmar). */
+/** Lo que necesita la pantalla del detalle de un contrato (lo devuelven detalle, adjuntar, documento, firmar y ubicacion). */
 function datosDetalleContrato(mysqli $c, array $sesion, array $contrato): array
 {
-    return [
+    $datos = [
         'contrato'    => $contrato,
         'documentos'  => documentosContrato($c, $sesion, $contrato),
         'firmas'      => firmasContrato($c, (int)$contrato['id']),
         'historial'   => historialContrato($c, (int)$contrato['id']),
         'puedeFirmar' => puedeFirmar($sesion, $contrato),
     ];
+    if (nivelContratos($sesion) === 'admin') {
+        $doc = documentoPrincipal($c, (int)$contrato['id']);
+        $datos['ubicacion'] = [
+            'documento' => $doc !== null ? (int)$doc['id_documento'] : null,
+            'campos'    => $doc !== null ? ubicacionFirmas($c, (int)$doc['id_documento']) : [],
+            'editable'  => $doc !== null && ubicacionEditable($contrato),
+        ];
+    }
+    return $datos;
+}
+
+/* ------------------------------------------------------------------ firmas dentro del PDF (sql/032) */
+
+const CAMPOS_UBICACION = ['firma_cliente', 'firma_innology', 'fecha'];
+
+/**
+ * Dónde van la firma del cliente, la de Innology y la fecha dentro del PDF $idDocumento:
+ * ['firma_cliente' => ['pagina' => 2, 'x' => 0.1, 'y' => 0.2, 'ancho' => 0.3, 'alto' => 0.08], ...] (fracciones de la
+ * página desde arriba a la izquierda). Sin sql/032 o sin ubicar, [] (solo se agrega la hoja de firmas).
+ */
+function ubicacionFirmas(mysqli $c, int $idDocumento): array
+{
+    try {
+        $st = $c->prepare('SELECT campo, pagina, x, y, ancho, alto FROM contrato_ubicacion_firmas WHERE id_documento = ?');
+        $st->bind_param('i', $idDocumento);
+        $st->execute();
+        $filas = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    } catch (mysqli_sql_exception $e) {
+        error_log('[Innology] Ubicación de firmas: ' . $e->getMessage() . ' (¿falta ejecutar sql/032?)');
+        return [];
+    }
+    $campos = [];
+    foreach ($filas as $f) {
+        $campos[(string)$f['campo']] = [
+            'pagina' => (int)$f['pagina'], 'x' => (float)$f['x'], 'y' => (float)$f['y'],
+            'ancho'  => (float)$f['ancho'], 'alto' => (float)$f['alto'],
+        ];
+    }
+    return $campos;
+}
+
+/** Se puede cambiar dónde van las firmas mientras nadie haya firmado. */
+function ubicacionEditable(array $contrato): bool
+{
+    return in_array($contrato['estado'], [ESTADO_BORRADOR, ESTADO_ENVIADO, ESTADO_VISTO], true);
+}
+
+/** "2026-12-22 10:15:00" → "22 de diciembre de 2026" */
+function fechaLargaContrato(string $fecha): string
+{
+    $meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    $ts = strtotime($fecha);
+    return (int)date('j', $ts) . ' de ' . $meses[(int)date('n', $ts) - 1] . ' de ' . date('Y', $ts);
 }
 
 function historialContrato(mysqli $c, int $idContrato): array
@@ -332,11 +385,14 @@ function textoPdf(string $t): string
  * $firmas = bloques de la hoja, en orden:
  *     ['titulo' => 'Firma del cliente', 'filas' => ['Firmante:' => ..., ...], 'png' => bytes de la imagen]
  *     ['titulo' => 'Firma de Innology Services', 'pendiente' => 'texto']   ← la que todavía falta
+ *   Con 'campo' => 'firma_cliente' / 'firma_innology', la firma también se dibuja dentro del contrato si $ubicacion dice dónde.
  * $final = true cuando ya firmaron las dos partes (cambia el nombre del archivo).
+ * $ubicacion = ubicacionFirmas() del PDF original; $fechaContrato = con qué fecha se llena el recuadro "fecha" (null: se deja).
  * Devuelve ['ruta' => ruta en /storage, 'nombre' => nombre para descargar, 'completo' => bool, 'hash' => sha256].
  * Lanza excepción si no se pudo generar nada (la firma igual queda registrada).
  */
-function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOriginal, array $firmas, bool $final): array
+function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOriginal, array $firmas, bool $final,
+    array $ubicacion = [], ?string $fechaContrato = null): array
 {
     require_once __DIR__ . '/../../vendor/autoload.php';
 
@@ -354,8 +410,51 @@ function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOr
             $temporales[] = $tmp;
             $dim = unpack('Nancho/Nalto', substr($f['png'], 16, 8));
             $escala = min(84 / $dim['ancho'], 28 / $dim['alto']);
-            $firmas[$i] += ['archivo' => $tmp, 'ancho' => $dim['ancho'] * $escala, 'alto' => $dim['alto'] * $escala];
+            $firmas[$i] += ['archivo' => $tmp, 'ancho' => $dim['ancho'] * $escala, 'alto' => $dim['alto'] * $escala,
+                            'px' => [$dim['ancho'], $dim['alto']]];
         }
+
+        // Firmas y fecha dentro de una página del contrato, en los recuadros que se ubicaron (mm de la página importada)
+        $dentroDelContrato = static function (\setasign\Fpdi\Fpdi $pdf, int $pagina, array $tam) use ($ubicacion, $firmas, $fechaContrato): void {
+            foreach ($ubicacion as $campo => $u) {
+                if ($u['pagina'] !== $pagina) {
+                    continue;
+                }
+                $x = $u['x'] * $tam['width'];
+                $y = $u['y'] * $tam['height'];
+                $w = $u['ancho'] * $tam['width'];
+                $h = $u['alto'] * $tam['height'];
+                if ($campo === 'fecha') {
+                    if ($fechaContrato === null) {
+                        continue;
+                    }
+                    // Tapa las rayas "____ de ______ de 20__" y escribe la fecha, del tamaño que quepa
+                    $texto = textoPdf(fechaLargaContrato($fechaContrato));
+                    $puntos = max(6, min(12, $h * 2.83 * 0.8));
+                    $pdf->SetFont('Helvetica', '', $puntos);
+                    while ($puntos > 6 && $pdf->GetStringWidth($texto) > $w - 1) {
+                        $puntos -= 0.5;
+                        $pdf->SetFontSize($puntos);
+                    }
+                    $pdf->SetFillColor(255, 255, 255);
+                    $pdf->Rect($x, $y, $w, $h, 'F');
+                    $pdf->SetTextColor(0, 0, 0);
+                    $pdf->SetXY($x, $y);
+                    $pdf->Cell($w, $h, $texto, 0, 0, 'L');
+                    continue;
+                }
+                foreach ($firmas as $f) {
+                    if (($f['campo'] ?? null) !== $campo || !isset($f['archivo'])) {
+                        continue;
+                    }
+                    // La firma, sin deformarla, centrada en su recuadro
+                    $escala = min($w / $f['px'][0], $h / $f['px'][1]);
+                    $iw = $f['px'][0] * $escala;
+                    $ih = $f['px'][1] * $escala;
+                    $pdf->Image($f['archivo'], $x + ($w - $iw) / 2, $y + ($h - $ih) / 2, $iw, $ih, 'PNG');
+                }
+            }
+        };
 
         $hoja = static function (\setasign\Fpdi\Fpdi $pdf) use ($contrato, $firmas, $hashOriginal): void {
             $pdf->AddPage('P', 'Letter');
@@ -434,12 +533,14 @@ function generarPdfFirmado(array $contrato, ?array $docOriginal, ?string $rutaOr
         if ($rutaOriginal !== null && is_file($rutaOriginal)) {
             try {
                 $pdf = new \setasign\Fpdi\Fpdi();
+                $pdf->SetAutoPageBreak(false);   // lo que se escribe en las páginas del contrato no debe abrir hojas nuevas
                 $paginas = $pdf->setSourceFile($rutaOriginal);
                 for ($i = 1; $i <= $paginas; $i++) {
                     $tpl = $pdf->importPage($i);
                     $tam = $pdf->getTemplateSize($tpl);
                     $pdf->AddPage($tam['orientation'], [$tam['width'], $tam['height']]);
                     $pdf->useTemplate($tpl, 0, 0, $tam['width'], $tam['height']);
+                    $dentroDelContrato($pdf, $i, $tam);
                 }
                 $completo = true;
             } catch (Throwable $e) {

@@ -1,4 +1,5 @@
 import { pedir, esc, fechaSQL, tamanoLegible } from '../servidor.js';
+import { UbicarFirmas, CAMPOS_FIRMA } from '../contratos/UbicarFirmas.js';
 
 /*
  * Contratos. Los datos y los permisos los da php/contratos/:
@@ -49,6 +50,8 @@ export class ContratosController {
         this.clientes = [];
         this.actual = null;                 // contrato abierto en el detalle
         this.puedeFirmar = false;           // si al usuario le toca firmar el contrato abierto
+        this.ubicacion = null;              // dónde van las firmas dentro del PDF (solo el módulo Contratos)
+        this.documentos = [];
         this.clienteActual = null;          // id del cliente abierto en Clientes → detalle
         this.origen = 'view-contratos';     // a dónde regresa "Volver" desde el detalle del contrato
         this.origenNuevo = 'view-contratos';
@@ -64,6 +67,7 @@ export class ContratosController {
         this.conectarClientes();
         this.conectarDocumentos();
         this.conectarDrive();
+        this.conectarUbicacion();
     }
 
     /** main.js lo llama al entrar a cualquier pantalla de Contratos (también la que abrió el enlace #contratos-…). */
@@ -327,8 +331,11 @@ export class ContratosController {
         }
     }
 
-    pintarDetalle({ contrato: ct, documentos, firmas, historial, puedeFirmar }) {
+    pintarDetalle({ contrato: ct, documentos, firmas, historial, puedeFirmar, ubicacion }) {
         this.actual = ct;
+        this.documentos = documentos;
+        this.ubicacion = ubicacion || null;
+        this.pintarUbicacion();
         this.puedeFirmar = Boolean(puedeFirmar);
         const firmaCliente = firmas?.cliente || null;
         const firmaInnology = firmas?.innology || null;
@@ -402,12 +409,12 @@ export class ContratosController {
             visor.style.display = url ? 'block' : 'none';
         }
 
-        // Firmas: la del cliente y la de Innology (la de Innology no aparece en los firmados antes de pedirla)
+        // Firmas: la del cliente y la de Innology (la de Innology no aparece en los firmados antes de pedirla).
+        // Mientras espera la firma del cliente también se ve, para que quede claro quién firma y en qué orden.
         const tarjetaFirma = document.getElementById('dc-card-firma');
-        if (tarjetaFirma) tarjetaFirma.style.display = firmaCliente || firmaInnology ? '' : 'none';
-        const pintarFirma = (texto, imagen, firma, quien) => {
-            set(texto, firma ? `Firmado por ${quien} el ${fechaHora(firma.fecha)}${firma.ip ? ` desde la IP ${firma.ip}` : ''}.`
-                : 'Pendiente: la firma un administrador de Innology Services.');
+        if (tarjetaFirma) tarjetaFirma.style.display = firmaCliente || firmaInnology || ct.pendiente || ct.faltaInnology ? '' : 'none';
+        const pintarFirma = (texto, imagen, firma, quien, pendiente) => {
+            set(texto, firma ? `Firmado por ${quien} el ${fechaHora(firma.fecha)}${firma.ip ? ` desde la IP ${firma.ip}` : ''}.` : pendiente);
             const img = document.getElementById(imagen);
             if (img) {
                 img.style.display = firma?.imagen ? '' : 'none';
@@ -415,9 +422,13 @@ export class ContratosController {
                 else img.removeAttribute('src');
             }
         };
-        pintarFirma('dc-firma-texto', 'dc-firma-imagen', firmaCliente, ct.contacto);
-        pintarFirma('dc-firma-innology-texto', 'dc-firma-innology-imagen', firmaInnology, `${firmaInnology?.nombre || ''} en representación de Innology Services`);
-        mostrar('dc-firma-innology', firmaInnology || ct.faltaInnology);
+        pintarFirma('dc-firma-texto', 'dc-firma-imagen', firmaCliente, ct.contacto,
+            this.esAdmin ? `Pendiente: esperando la firma de ${ct.contacto}.` : 'Pendiente: firma el contrato con el botón «Firmar contrato».');
+        pintarFirma('dc-firma-innology-texto', 'dc-firma-innology-imagen', firmaInnology, `${firmaInnology?.nombre || ''} en representación de Innology Services`,
+            ct.pendiente
+                ? 'Pendiente: la firma un administrador después de que firme el cliente.'
+                : this.puedeFirmar ? 'Pendiente: fírmalo con el botón «Firmar por Innology».' : 'Pendiente: la firma un administrador de Innology Services.');
+        mostrar('dc-firma-innology', firmaInnology || ct.faltaInnology || ct.pendiente);
 
         const ul = document.getElementById('dc-historial');
         if (ul) {
@@ -615,7 +626,15 @@ export class ContratosController {
 
     async enviar() {
         const ct = this.actual;
-        if (!ct || !confirm(`¿Enviar el contrato ${ct.folio} a ${ct.contacto} (${ct.empresa}) para que lo firme?\nSe le avisará por la intranet y por correo a ${ct.correoCliente}.`)) return;
+        if (!ct) return;
+        // Antes de enviarlo: dónde van las firmas y la fecha dentro del PDF (se buscan solas y se revisan)
+        const u = this.ubicacion;
+        if (u?.editable && Object.keys(u.campos || {}).length === 0) {
+            const r = await this.ubicador.abrir({ url: this.urlPdfPrincipal(), campos: {}, modo: 'enviar', folio: ct.folio });
+            if (!r) return;
+            if (r.accion === 'guardar' && !(await this.guardarUbicacion(r.campos))) return;
+        }
+        if (!confirm(`¿Enviar el contrato ${ct.folio} a ${ct.contacto} (${ct.empresa}) para que lo firme?\nSe le avisará por la intranet y por correo a ${ct.correoCliente}.`)) return;
         const datos = await this.accion({ accion: 'enviar' }, document.getElementById('btn-enviar-contrato'));
         if (!datos) return;
         this.avisarCorreo(datos.correo);
@@ -627,6 +646,55 @@ export class ContratosController {
         if (!ct || !confirm(`¿Reenviar el correo del contrato ${ct.folio} a ${ct.correoCliente}?`)) return;
         const datos = await this.accion({ accion: 'reenviar' }, document.getElementById('btn-reenviar-contrato'));
         if (datos) this.avisarCorreo(datos.correo);
+    }
+
+    /* ------------------------------------------------------------ firmas dentro del PDF */
+
+    conectarUbicacion() {
+        if (!this.esAdmin) return;
+        this.ubicador = new UbicarFirmas();
+        document.getElementById('btn-ubicar-firmas')?.addEventListener('click', async () => {
+            if (!this.actual || !this.ubicacion?.editable) return;
+            const r = await this.ubicador.abrir({ url: this.urlPdfPrincipal(), campos: this.ubicacion.campos, modo: 'editar', folio: this.actual.folio });
+            if (r?.accion === 'guardar' && await this.guardarUbicacion(r.campos)) alert('✅ Se guardó dónde van las firmas y la fecha.');
+        });
+    }
+
+    /** PDF vigente del contrato (el que se firma). */
+    urlPdfPrincipal() {
+        const doc = this.documentos.find(d => d.id === this.ubicacion?.documento) || this.documentos.find(d => d.tipo === 'Contrato');
+        return doc ? `${doc.url}&ver=1` : '';
+    }
+
+    async guardarUbicacion(campos) {
+        try {
+            this.pintarDetalle(await pedir('php/contratos/ubicacion.php', { method: 'POST', body: { id: this.actual.id, campos } }));
+            return true;
+        } catch (error) {
+            alert('No se pudo guardar dónde van las firmas: ' + error.message);
+            return false;
+        }
+    }
+
+    pintarUbicacion() {
+        const caja = document.getElementById('dc-ubicacion');
+        if (!caja) return;
+        const u = this.ubicacion;
+        caja.style.display = this.esAdmin && u?.documento ? 'flex' : 'none';
+        if (!u?.documento) return;
+        const puestos = CAMPOS_FIRMA.filter(c => u.campos?.[c.id]).map(c => `${c.nombre.toLowerCase()} (pág. ${u.campos[c.id].pagina})`);
+        const texto = document.getElementById('dc-ubicacion-texto');
+        if (texto) {
+            texto.textContent = puestos.length > 0
+                ? `Dentro del contrato van: ${puestos.join(', ')}.`
+                : (u.editable ? 'Todavía no se ubican las firmas dentro del contrato: solo irían en la hoja de firmas al final.'
+                    : 'Las firmas van solo en la hoja de firmas al final del contrato.');
+        }
+        const boton = document.getElementById('btn-ubicar-firmas');
+        if (boton) {
+            boton.style.display = u.editable ? '' : 'none';
+            boton.textContent = puestos.length > 0 ? 'Revisar ubicación' : 'Ubicar firmas en el PDF';
+        }
     }
 
     /* ------------------------------------------------------------ nuevo contrato */
@@ -1016,17 +1084,54 @@ export class ContratosController {
         this.hayTrazo = false;
     }
 
-    /** La firma en PNG, al tamaño en pantalla (sin multiplicar por la densidad de píxeles: pesa menos). */
+    /**
+     * La firma en PNG, al tamaño en pantalla (sin multiplicar por la densidad de píxeles: pesa menos), recortada a lo
+     * que se dibujó y con el fondo transparente: así se ve bien dentro del contrato, sobre la línea de firma.
+     */
     imagenFirma() {
         const r = this.canvas.getBoundingClientRect();
+        const ancho = Math.round(r.width);
+        const alto = Math.round(r.height);
         const copia = document.createElement('canvas');
-        copia.width = Math.round(r.width);
-        copia.height = Math.round(r.height);
+        copia.width = ancho;
+        copia.height = alto;
         const ctx = copia.getContext('2d');
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, copia.width, copia.height);
-        ctx.drawImage(this.canvas, 0, 0, copia.width, copia.height);
-        return copia.toDataURL('image/png');
+        ctx.fillRect(0, 0, ancho, alto);
+        ctx.drawImage(this.canvas, 0, 0, ancho, alto);
+
+        // Tinta = lo oscuro; el blanco se vuelve transparente
+        const img = ctx.getImageData(0, 0, ancho, alto);
+        const px = img.data;
+        let x0 = ancho, y0 = alto, x1 = -1, y1 = -1;
+        for (let y = 0; y < alto; y++) {
+            for (let x = 0; x < ancho; x++) {
+                const i = (y * ancho + x) * 4;
+                const tinta = 255 - Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+                px[i] = 17; px[i + 1] = 24; px[i + 2] = 39;
+                px[i + 3] = tinta < 12 ? 0 : Math.min(255, Math.round(tinta * 1.15));
+                if (px[i + 3] > 0) {
+                    if (x < x0) x0 = x;
+                    if (x > x1) x1 = x;
+                    if (y < y0) y0 = y;
+                    if (y > y1) y1 = y;
+                }
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        if (x1 < 0) return copia.toDataURL('image/png');
+
+        // Recorte con un margen, de al menos 80 × 30 (lo mínimo que acepta el servidor es 50 × 20)
+        const margen = 6;
+        let w = x1 - x0 + 1 + margen * 2;
+        let h = y1 - y0 + 1 + margen * 2;
+        const minW = Math.max(w, 80);
+        const minH = Math.max(h, 30);
+        const recorte = document.createElement('canvas');
+        recorte.width = minW;
+        recorte.height = minH;
+        recorte.getContext('2d').drawImage(copia, x0 - margen, y0 - margen, w, h, (minW - w) / 2, (minH - h) / 2, w, h);
+        return recorte.toDataURL('image/png');
     }
 
     async firmar(boton) {

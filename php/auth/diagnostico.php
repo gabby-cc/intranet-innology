@@ -344,6 +344,10 @@ if (!isset($errorConexion) && isset($conexion)) {
             if (columnasFaltantes($conexion, 'firmas', ['firmante', 'id_empleado']) !== [] || in_array('Firmado por el cliente', $faltanEstadosCt, true)) {
                 anotar('Firma de contratos', 'error', 'Ejecuta sql/031_contratos_firma_innology.sql: sin él no se abren ni se firman los contratos.');
             }
+            // Firmas dentro del PDF (sql/032): sin la tabla, solo se agrega la hoja de firmas al final
+            if (tablasFaltantes($conexion, ['contrato_ubicacion_firmas']) !== []) {
+                anotar('Firmas dentro del contrato', 'aviso', 'Ejecuta sql/032_contratos_ubicacion_firmas.sql para poder ubicar las firmas y la fecha dentro del PDF.');
+            }
             $hayFpdi = is_file(__DIR__ . '/../../vendor/setasign/fpdi/src/Fpdi.php');
             // PDF registrados que no están en /storage (p. ej. los del sistema anterior que no se han copiado)
             $sinArchivo = 0;

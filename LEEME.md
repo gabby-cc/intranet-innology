@@ -253,7 +253,7 @@ Administración, puede editarla. Las reuniones se agendan con al menos un día d
 
 Menú **Contratos** (`php/contratos/`, `js/controllers/ContratosController.js`). Usa las tablas que ya existían en la base
 (`contratos`, `estados_contrato`, `documentos`, `firmas`, `historial_contratos`); los scripts son el de permisos (`sql/028`), el de Google Drive (`sql/030`)
-y el de la firma de Innology (`sql/031`).
+y el de la firma de Innology (`sql/031`) y el de las firmas dentro del contrato (`sql/032`).
 
 - **Quién:** solo los roles **Administrador** y **Jurídico** tienen el módulo **Contratos** (`sql/028_contratos_juridico.sql`;
   los demás roles no ven el menú y `php/contratos/` les responde 403). Ellos ven todos, crean, envían y cancelan. Cada **cliente** ve los suyos en **Mis contratos** (nunca los borradores) y los firma.
@@ -275,6 +275,15 @@ y el de la firma de Innology (`sql/031`).
   PDF original); el original no se modifica. Tras la del cliente, la hoja dice que falta Innology; tras la de Innology, trae las
   dos. Si el PDF original cambió desde que se guardó, no se firma. Si el PDF usa un formato que la librería no puede leer, se
   genera solo la hoja como "Constancia" y la firma vale igual. Los contratos firmados antes de `sql/031` se quedan "Firmado".
+- **Firmas dentro del contrato** (`sql/032`, tabla `contrato_ubicacion_firmas`): al **Enviar al cliente**, se abre el PDF
+  (con pdf.js, en `js/vendor/pdfjs`) y la intranet busca sola dónde van la firma del cliente (texto «EL CLIENTE» /
+  «EL CONTRATANTE»), la de Innology («EL PRESTADOR», «EL PROVEEDOR», «LA EMPRESA», «INNOLOGY…») y la fecha
+  («el día ____ de ______ de 20__»). Quien envía revisa los recuadros, los mueve o cambia de tamaño con el mouse, dibuja los
+  que falten y da **Guardar y enviar** (o **Enviar sin firmas en el contrato**). Mientras nadie firme se puede cambiar con
+  «Revisar ubicación» en el detalle. Al firmar, cada firma se dibuja en su recuadro (recortada y con fondo transparente) y,
+  cuando firman las dos partes, la fecha se escribe sobre las rayas. Las medidas se guardan en fracción de la página y van
+  ligadas a la versión del PDF: si en Borrador se sube otra versión, se vuelven a ubicar. La hoja de firmas siempre va al final.
+  Código: `js/contratos/UbicarFirmas.js`, `php/contratos/ubicacion.php` y `generarPdfFirmado()` en `_contratos.php`.
 - **Avisos:** al enviar, campana y correo al cliente con el enlace `intranet.html#contrato=CT-…`. Cuando firma el cliente,
   campana y correo (con la copia firmada por él) a quienes tienen el módulo Contratos, y al cliente un aviso de que falta
   Innology. Cuando firma Innology, campana y correo al cliente y a ellos con el PDF firmado por ambas partes. Si el correo falla,
