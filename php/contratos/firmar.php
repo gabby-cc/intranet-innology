@@ -172,7 +172,8 @@ try {
         $st->execute();
 
         $comentario = ($esCliente ? "Firmado electrónicamente por el cliente ({$sesion['nombre']})" : "Firmado electrónicamente por Innology Services ({$sesion['nombre']})")
-            . ($ip !== '' ? " desde la IP {$ip}" : '') . '.';
+            . ($ip !== '' ? " desde la IP {$ip}" : '')
+            . (($datos['origen'] ?? '') === 'imagen' ? ', con una imagen de su firma' : '') . '.';
         if ($firmado !== null) {
             registrarDocumento($conexion, $idContrato, (int)$contrato['idCliente'], $firmado['completo'] ? TIPO_FIRMADO : TIPO_CONSTANCIA, $firmado['nombre'], $alm, $sesion);
             $comentario .= ($firmado['completo'] ? ' Se generó el PDF firmado' : ' Se generó la constancia de firma')

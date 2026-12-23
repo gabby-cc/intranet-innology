@@ -268,7 +268,9 @@ y el de la firma de Innology (`sql/031`) y el de las firmas dentro del contrato 
   Queda en Borrador; el cliente lo ve hasta que se le envía.
 - **Firma (dos partes):** primero el **cliente** y después **Innology Services**, que solo la puede hacer un **administrador**
   (módulo Contratos + módulo Administración; Jurídico no firma). Las dos se hacen en el detalle del contrato («Firmar contrato» /
-  «Firmar por Innology»): se dibuja la firma (mouse o dedo), se puede **borrar y volver a firmar** las veces que haga falta, y al
+  «Firmar por Innology»): se dibuja la firma (mouse o dedo) o se **sube una imagen de la firma** ya hecha (PNG o JPG; el navegador
+  la acomoda en el recuadro y limpia el fondo, aunque sea una foto con sombra, y el historial anota «con una imagen de su firma»),
+  se puede **borrar y volver a firmar** las veces que haga falta, y al
   **confirmar** ya no se puede cambiar (el servidor no acepta una segunda firma). Cada firma guarda la imagen
   (`firmas.firma_digital`), quién (`firmas.firmante` = cliente/innology, `id_cliente` o `id_empleado`), la fecha, la hora y la IP.
   Cada vez se genera una **copia del PDF con la hoja de firmas al final** (datos de cada firmante, su firma y la huella SHA-256 del

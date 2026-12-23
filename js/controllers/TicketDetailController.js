@@ -100,8 +100,12 @@ export class TicketDetailController {
         if (btnCancelarHours) btnCancelarHours.addEventListener('click', () => this.cerrarModalHoras());
         if (btnConfirmarHours) btnConfirmarHours.addEventListener('click', () => this.confirmarHoras());
 
-        // Historial en PDF: descargarlo lo puede quien ve el ticket; enviarlo por correo, admin y consultor
-        document.getElementById('btn-historial-pdf')?.addEventListener('click', () => this.descargarHistorialPdf());
+        // Historial en PDF: descargarlo y enviarlo por correo, solo admin y consultor (el cliente no ve el botón)
+        const btnHistorial = document.getElementById('btn-historial-pdf');
+        if (btnHistorial) {
+            btnHistorial.style.display = this.puedeRegistrarHoras() ? '' : 'none';
+            btnHistorial.addEventListener('click', () => this.descargarHistorialPdf());
+        }
         const btnEnviarHistorial = document.getElementById('btn-enviar-historial-pdf');
         if (btnEnviarHistorial) {
             btnEnviarHistorial.style.display = this.puedeRegistrarHoras() ? '' : 'none';
@@ -268,7 +272,7 @@ export class TicketDetailController {
         const esAdmin = this.userRole === 'admin';
         const esConsultor = this.userRole === 'consultor';
 
-        const puedeVerHoras = !esCliente || estaCerrado;
+        const puedeVerHoras = !esCliente;   // el cliente no ve las horas, ni con el ticket cerrado
         const cardHoras = document.getElementById('dt-card-horas');
         if (cardHoras) cardHoras.style.display = puedeVerHoras ? 'block' : 'none';
         

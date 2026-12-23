@@ -1014,6 +1014,13 @@ export class ContratosController {
         document.getElementById('btn-cancelar-firma')?.addEventListener('click', cerrar);
         document.getElementById('btn-limpiar-firma')?.addEventListener('click', () => this.limpiarFirma());
         document.getElementById('btn-confirmar-firma')?.addEventListener('click', (e) => this.firmar(e.currentTarget));
+        const archivo = document.getElementById('firma-archivo');
+        document.getElementById('btn-subir-firma')?.addEventListener('click', () => archivo?.click());
+        archivo?.addEventListener('change', () => {
+            const elegido = archivo.files?.[0];
+            archivo.value = '';   // permite volver a elegir el mismo archivo
+            if (elegido) this.cargarImagenFirma(elegido);
+        });
         if (!this.canvas) return;
 
         // Trazo con mouse, dedo o lápiz (Pointer Events)
@@ -1082,6 +1089,122 @@ export class ContratosController {
         ctx.lineWidth = 2.2;
         ctx.lineCap = ctx.lineJoin = 'round';
         this.hayTrazo = false;
+        this.origenFirma = 'dibujo';
+    }
+
+    /**
+     * Firma ya hecha (PNG o JPG): se acomoda dentro del recuadro y se limpia el fondo (papel gris o fotografía con
+     * sombra → blanco), así sigue el mismo camino que una firma dibujada: recorte, fondo transparente y confirmación.
+     */
+    async cargarImagenFirma(archivo) {
+        if (!this.canvas) return;
+        if (!['image/png', 'image/jpeg'].includes(archivo.type)) {
+            alert('La imagen de la firma debe ser PNG o JPG.');
+            return;
+        }
+        if (archivo.size > 8 * 1024 * 1024) {
+            alert('La imagen pesa más de 8 MB. Usa una más ligera o recórtala a solo la firma.');
+            return;
+        }
+        let imagen;
+        try {
+            imagen = await createImageBitmap(archivo);
+        } catch {
+            alert('No se pudo leer la imagen. Prueba con otro archivo PNG o JPG.');
+            return;
+        }
+
+        this.limpiarFirma();
+        const c = this.canvas;
+        const r = c.getBoundingClientRect();
+        const margen = 12;
+        const escala = Math.min((r.width - margen * 2) / imagen.width, (r.height - margen * 2) / imagen.height);
+        const w = imagen.width * escala;
+        const h = imagen.height * escala;
+        const ctx = c.getContext('2d');
+        const izq = (r.width - w) / 2;
+        const arriba = (r.height - h) / 2;
+        ctx.drawImage(imagen, izq, arriba, w, h);   // sobre el fondo blanco: lo transparente queda blanco
+        imagen.close?.();
+
+        // Fondo → blanco y tinta más nítida, en píxeles reales del lienzo y solo en la zona de la imagen
+        const dpr = c.width / r.width;
+        // Un píxel hacia adentro: la orilla mezcla la imagen con el margen blanco y se confundiría con tinta
+        const x0 = Math.ceil(izq * dpr) + 1;
+        const y0 = Math.ceil(arriba * dpr) + 1;
+        const an = Math.max(1, Math.floor((izq + w) * dpr) - 1 - x0);
+        const al = Math.max(1, Math.floor((arriba + h) * dpr) - 1 - y0);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        // Fuera de esa zona, todo blanco
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, c.width, y0);
+        ctx.fillRect(0, y0 + al, c.width, c.height - y0 - al);
+        ctx.fillRect(0, y0, x0, al);
+        ctx.fillRect(x0 + an, y0, c.width - x0 - an, al);
+        const datos = ctx.getImageData(x0, y0, an, al);
+        const px = datos.data;
+        const luz = new Float32Array(an * al);
+        for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+            luz[j] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        }
+        // Tono del papel por zonas (aguanta sombras y luz dispareja de una foto): lo más claro de cada celda,
+        // extendido a las celdas vecinas para que una celda cubierta de tinta tome el papel de al lado
+        const celda = Math.max(8, Math.round(16 * dpr));
+        const cx = Math.ceil(an / celda);
+        const cy = Math.ceil(al / celda);
+        const claro = new Float32Array(cx * cy);
+        for (let y = 0; y < al; y++) {
+            for (let x = 0; x < an; x++) {
+                const k = Math.floor(y / celda) * cx + Math.floor(x / celda);
+                if (luz[y * an + x] > claro[k]) claro[k] = luz[y * an + x];
+            }
+        }
+        const papel = new Float32Array(cx * cy);
+        for (let j = 0; j < cy; j++) {
+            for (let i = 0; i < cx; i++) {
+                let m = 0;
+                for (let dj = -1; dj <= 1; dj++) {
+                    for (let di = -1; di <= 1; di++) {
+                        const ii = i + di, jj = j + dj;
+                        if (ii >= 0 && jj >= 0 && ii < cx && jj < cy) m = Math.max(m, claro[jj * cx + ii]);
+                    }
+                }
+                papel[j * cx + i] = Math.max(m, 60);
+            }
+        }
+        // Papel de cada píxel: interpolación entre los centros de las celdas
+        const papelEn = (x, y) => {
+            const fx = Math.min(Math.max(x / celda - 0.5, 0), cx - 1);
+            const fy = Math.min(Math.max(y / celda - 0.5, 0), cy - 1);
+            const i = Math.floor(fx), j = Math.floor(fy);
+            const i1 = Math.min(i + 1, cx - 1), j1 = Math.min(j + 1, cy - 1);
+            const tx = fx - i, ty = fy - j;
+            const a = papel[j * cx + i] * (1 - tx) + papel[j * cx + i1] * tx;
+            const b = papel[j1 * cx + i] * (1 - tx) + papel[j1 * cx + i1] * tx;
+            return a * (1 - ty) + b * ty;
+        };
+        let tinta = 0;
+        for (let y = 0, j = 0; y < al; y++) {
+            for (let x = 0; x < an; x++, j++) {
+                const rel = luz[j] / papelEn(x, y);
+                const v = rel >= 0.78 ? 255 : rel <= 0.45 ? 0 : Math.round((rel - 0.45) / 0.33 * 255);
+                if (v < 128) tinta++;
+                const i = j * 4;
+                px[i] = px[i + 1] = px[i + 2] = v;
+                px[i + 3] = 255;
+            }
+        }
+        ctx.putImageData(datos, x0, y0);
+        ctx.restore();
+
+        if (tinta < 30 * dpr * dpr) {
+            this.limpiarFirma();
+            alert('No se distingue una firma en la imagen. Usa una foto o escaneo con la firma en tinta oscura sobre fondo claro.');
+            return;
+        }
+        this.hayTrazo = true;
+        this.origenFirma = 'imagen';
     }
 
     /**
@@ -1135,7 +1258,7 @@ export class ContratosController {
     }
 
     async firmar(boton) {
-        if (!this.hayTrazo) { alert('Dibuja tu firma en el recuadro.'); return; }
+        if (!this.hayTrazo) { alert('Dibuja tu firma en el recuadro o sube una imagen de tu firma.'); return; }
         if (!document.getElementById('firma-acepto')?.checked) {
             alert(this.esAdmin ? 'Marca la casilla para confirmar que firmas en representación de Innology Services.'
                 : 'Marca la casilla para confirmar que leíste y aceptas el contrato.');
@@ -1148,7 +1271,7 @@ export class ContratosController {
         try {
             datos = await pedir('php/contratos/firmar.php', {
                 method: 'POST',
-                body: { id: this.actual.id, firma: this.imagenFirma(), acepto: true },
+                body: { id: this.actual.id, firma: this.imagenFirma(), acepto: true, origen: this.origenFirma === 'imagen' ? 'imagen' : 'dibujo' },
             });
         } catch (error) {
             alert('No se pudo firmar: ' + error.message);

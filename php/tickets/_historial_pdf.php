@@ -13,7 +13,7 @@ declare(strict_types=1);
  *
  * Qué ve cada quien (igual que en la pantalla del ticket):
  *   - Versión "interna" (Administración y consultores): todo, incluidas las notas internas.
- *   - Versión "cliente" (el cliente la descarga o se le envía): sin notas internas, y las horas solo si el ticket ya cerró.
+ *   - Versión "cliente" (el cliente la descarga o se le envía): sin notas internas y sin las horas registradas.
  *
  * La huella (el valor impreso no puede ser el SHA-256 del mismo archivo que lo contiene):
  *   1. Se genera una primera versión con el pie sin huella y se calcula su SHA-256 → hash_contenido (se imprime).
@@ -53,7 +53,7 @@ function fechaPdf(?string $fecha): string
 
 /**
  * Todo lo que va en el PDF de un ticket. $ticket = fila de consultarTickets().
- * $paraCliente = true → sin notas internas, y las horas solo si el ticket ya está cerrado.
+ * $paraCliente = true → sin notas internas y sin las horas registradas.
  */
 function datosHistorialPdf(mysqli $c, array $ticket, bool $paraCliente): array
 {
@@ -158,8 +158,8 @@ function datosHistorialPdf(mysqli $c, array $ticket, bool $paraCliente): array
         ];
     }
 
-    // Horas registradas (seguimiento). consultarTickets() ya las quita al cliente mientras el ticket siga abierto.
-    $horas = ($paraCliente && !$ticket['esFinal']) ? [] : ($ticket['actividades'] ?? []);
+    // Horas registradas (seguimiento): solo en la versión interna; la del cliente no lleva esa sección (null)
+    $horas = $paraCliente ? null : ($ticket['actividades'] ?? []);
 
     return compact('comentarios', 'asignaciones', 'escalamientos', 'eventos', 'horas');
 }
@@ -254,7 +254,7 @@ function htmlHistorialPdf(mysqli $c, array $ticket, array $datos, array $meta): 
     // ---- horas registradas (seguimiento)
     $filas = '';
     $totalMin = 0;
-    foreach ($datos['horas'] as $a) {
+    foreach ($datos['horas'] ?? [] as $a) {
         $totalMin += (int)$a['minutos'];
         $filas .= '<tr><td class="fecha">' . $h(fechaPdf($a['fechaRegistro'])) . '</td><td class="autor">' . $h($a['autor']) . '</td>'
             . '<td class="num">' . sprintf('%dh %02dm', intdiv((int)$a['minutos'], 60), (int)$a['minutos'] % 60) . '</td>'
@@ -329,7 +329,7 @@ function htmlHistorialPdf(mysqli $c, array $ticket, array $datos, array $meta): 
         . $seccion('Comentarios', $tablaComentarios, count($datos['comentarios']))
         . $seccion('Asignaciones y reasignaciones', $tablaAsignaciones, count($movs))
         . $seccion('Historial de cambios', $tablaEventos, count($datos['eventos']))
-        . $seccion('Seguimiento: horas registradas', $tablaHoras, count($datos['horas']))
+        . ($datos['horas'] === null ? '' : $seccion('Seguimiento: horas registradas', $tablaHoras, count($datos['horas'])))
         . '</body></html>';
 }
 

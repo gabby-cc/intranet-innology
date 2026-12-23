@@ -171,14 +171,14 @@ function consultarTickets(mysqli $c, array $usuario, ?int $idTicket = null): arr
     $st->execute();
     $tickets = array_map('ticketParaFrontend', $st->get_result()->fetch_all(MYSQLI_ASSOC));
 
-    // Horas: el cliente solo las ve cuando el ticket ya terminó
-    $actividades = actividadesDeTickets($c, array_column($tickets, 'idTicket'));
-    foreach ($tickets as &$t) {
-        if ($nivel !== 'cliente' || $t['esFinal']) {
+    // Horas: el cliente no las ve (ni con el ticket cerrado); solo el personal
+    if ($nivel !== 'cliente') {
+        $actividades = actividadesDeTickets($c, array_column($tickets, 'idTicket'));
+        foreach ($tickets as &$t) {
             $t['actividades'] = $actividades[$t['idTicket']] ?? [];
         }
+        unset($t);
     }
-    unset($t);
 
     return $tickets;
 }

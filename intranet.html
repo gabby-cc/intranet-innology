@@ -2038,16 +2038,18 @@
                         <button class="modal-close" id="btn-cerrar-firma">✕</button>
                     </div>
                     <div class="modal-body" style="overflow-y: auto;">
-                        <p style="font-size: 0.9rem; color: #374151; margin: 0 0 12px;">Dibuja tu firma dentro del recuadro con el mouse o con el dedo.</p>
+                        <p style="font-size: 0.9rem; color: #374151; margin: 0 0 12px;">Dibuja tu firma dentro del recuadro con el mouse o con el dedo, o sube una imagen de tu firma (PNG o JPG, de preferencia sobre fondo blanco).</p>
                         <canvas id="firma-canvas" style="width: 100%; height: 200px; border: 2px dashed #D1D5DB; border-radius: 8px; background: #FFFFFF; touch-action: none; cursor: crosshair; display: block;"></canvas>
-                        <div style="display: flex; justify-content: flex-end; margin: 8px 0 14px;">
+                        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px;">
+                            <button type="button" class="btn-secondary" id="btn-subir-firma" style="width: auto; padding: 6px 14px;">Subir imagen de mi firma</button>
+                            <input type="file" id="firma-archivo" accept="image/png,image/jpeg" hidden>
                             <button type="button" class="btn-secondary" id="btn-limpiar-firma" style="width: auto; padding: 6px 14px;">Borrar y volver a firmar</button>
                         </div>
                         <label style="display: flex; gap: 10px; align-items: flex-start; font-size: 0.88rem; color: #374151; cursor: pointer;">
                             <input type="checkbox" id="firma-acepto" style="margin-top: 3px;">
                             <span id="firma-acepto-texto">Leí, comprendo y acepto el contenido de este contrato. Entiendo que esta firma electrónica tiene el mismo efecto que mi firma autógrafa.</span>
                         </label>
-                        <p style="font-size: 0.78rem; color: #9CA3AF; margin: 12px 0 0;">Si no te salió bien, usa «Borrar y volver a firmar». Al confirmar, la firma ya no se puede cambiar: se guardan la fecha, la hora y la dirección IP desde la que firmas, y se agrega a la hoja de firmas del PDF.</p>
+                        <p style="font-size: 0.78rem; color: #9CA3AF; margin: 12px 0 0;">Si no te salió bien, usa «Borrar y volver a firmar» o sube otra imagen. Al confirmar, la firma ya no se puede cambiar: se guardan la fecha, la hora y la dirección IP desde la que firmas, y se agrega a la hoja de firmas del PDF.</p>
                     </div>
                     <div class="modal-footer">
                         <button class="btn-secondary" id="btn-cancelar-firma">Cancelar</button>
