@@ -154,6 +154,25 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     // Pantallas que se unieron en "Personal" (sql/022): los avisos viejos que apuntan a ellas abren Personal
     const VISTAS_ANTERIORES = { 'view-rh-trainees': 'view-rh-personal', 'view-rh-jcf': 'view-rh-personal', 'view-rh-expediente-jcf': 'view-rh-personal' };
 
+    // Al refrescar la página se vuelve a la misma pantalla (va en la dirección: #tickets, #rh-personal...).
+    // Las de detalle guardan además qué registro mostraban (#ticket=TK-0005, #contrato=CT-2026-0001,
+    // #rh-expediente=12...): al refrescar se abre su lista y, en cuanto cargan los datos, el mismo registro.
+    const modulosDetalle = {};   // controladores que se cargan aparte (contratos, RH, comercial)
+    const DETALLES = {
+        'view-detalle-ticket':          { clave: 'ticket',            lista: 'view-tickets',            id: () => window.ticketDetailController?.currentTicketId },
+        'view-detalle-contrato':        { clave: 'contrato',          lista: 'view-contratos',          id: () => modulosDetalle.contratos?.actual?.folio },
+        'view-contratos-cliente':       { clave: 'contratos-cliente', lista: 'view-contratos-clientes', id: () => modulosDetalle.contratos?.clienteActual },
+        'view-rh-expediente':           { clave: 'rh-expediente',     lista: 'view-rh-personal',        id: () => modulosDetalle.personal?.expedienteId },
+        'view-com-clientes-expediente': { clave: 'com-cliente',       lista: 'view-com-clientes',       id: () => modulosDetalle.comercial?.clientes?.expedienteId },
+        'view-com-alianzas-expediente': { clave: 'com-alianza',       lista: 'view-com-alianzas',       id: () => modulosDetalle.comercial?.alianzas?.expedienteId },
+    };
+    // Lo que pedía la dirección al cargar la página: { vista, id } de una pantalla de detalle
+    const detalleAlCargar = (() => {
+        const m = /^#([a-z-]+)=([A-Za-z0-9-]{1,40})$/.exec(window.location.hash);
+        const vista = m && Object.keys(DETALLES).find(v => DETALLES[v].clave === m[1]);
+        return vista ? { vista, id: m[2] } : null;
+    })();
+
     function switchView(targetId) {
         targetId = VISTAS_ANTERIORES[targetId] || targetId;
         // Lo que no está en los módulos del usuario no se abre (el servidor también lo valida)
@@ -193,7 +212,11 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             if (sub) abrirSubmenu(sub);
         }
 
-        window.location.hash = targetId.replace('view-', '');
+        const detalle = DETALLES[targetId];
+        const idDetalle = detalle ? detalle.id() : null;
+        window.location.hash = idDetalle !== null && idDetalle !== undefined && idDetalle !== ''
+            ? `${detalle.clave}=${encodeURIComponent(idDetalle)}`
+            : targetId.replace('view-', '');
 
         // Al entrar a una pantalla se vuelve a consultar el servidor (otros usuarios pueden haber cambiado algo)
         if (targetId === 'view-tickets' && typeof window.recargarTickets === 'function') window.recargarTickets();
@@ -242,8 +265,13 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     });
 
     const hash = window.location.hash.replace('#', '');
-    // Las pantallas de detalle/expediente necesitan datos que solo existen al abrirlas desde su lista
-    if (hash && hash !== 'detalle-ticket' && hash !== 'detalle-contrato' && hash !== 'contratos-cliente' && !hash.includes('expediente') && document.getElementById('view-' + hash)) {
+    if (detalleAlCargar) {
+        // Mientras cargan los datos se muestra la lista; el registro se abre más abajo (abrirDetalleAlCargar)
+        switchView(DETALLES[detalleAlCargar.vista].lista);
+    } else if (DETALLES['view-' + hash]) {
+        // Pantalla de detalle sin registro (dirección vieja): su lista
+        switchView(DETALLES['view-' + hash].lista);
+    } else if (hash && document.getElementById('view-' + hash)) {
         switchView('view-' + hash);
     }
 
@@ -307,6 +335,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         contratosListos = import('./controllers/ContratosController.js')
             .then(({ ContratosController }) => {
                 const contratos = new ContratosController({ nivel: nivelContratos, nombre: currentUser.nombre || '' });
+                modulosDetalle.contratos = contratos;
                 window.recargarContratos = () => contratos.cargar();
                 window.alEntrarContratos = (vista) => contratos.alEntrar(vista);
                 // Si ya se abrió una pantalla de Contratos (p. ej. por #contratos-nuevo) antes de cargar el módulo
@@ -1516,8 +1545,8 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
     await recargarReuniones();
     try { renderCumpleanos(); } catch (e) { console.error('Error en Cumpleaños:', e); }
 
-    // Enlace directo a un ticket (viene en los correos): intranet.html#ticket=TK-0005
-    const folioDelEnlace = /^#ticket=([A-Za-z0-9-]{1,30})$/.exec(window.location.hash)?.[1];
+    // Enlace directo a un ticket (viene en los correos) o página refrescada en su detalle: intranet.html#ticket=TK-0005
+    const folioDelEnlace = detalleAlCargar?.vista === 'view-detalle-ticket' ? detalleAlCargar.id : null;
     if (folioDelEnlace) {
         if (nivelTickets && window.ticketDetailController && ticketModel.getTicketById(folioDelEnlace)) {
             await window.ticketDetailController.openTicket(folioDelEnlace);
@@ -1527,12 +1556,21 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
         }
     }
 
-    // Enlace directo a un contrato (viene en los correos): intranet.html#contrato=CT-2026-0001
-    const contratoDelEnlace = /^#contrato=([A-Za-z0-9-]{1,30})$/.exec(window.location.hash)?.[1];
+    // Enlace directo a un contrato (viene en los correos) o página refrescada en su detalle: intranet.html#contrato=CT-2026-0001
+    const contratoDelEnlace = detalleAlCargar?.vista === 'view-detalle-contrato' ? detalleAlCargar.id : null;
     if (contratoDelEnlace) {
         const contratos = await contratosListos;
         if (contratos) await contratos.abrirPorFolio(contratoDelEnlace);
         else alert(`⛔ El contrato ${contratoDelEnlace} no existe o no tienes acceso a él.`);
+    }
+
+    // Página refrescada en la ficha de un cliente de Contratos: #contratos-cliente=6
+    if (detalleAlCargar?.vista === 'view-contratos-cliente') {
+        const contratos = await contratosListos;
+        if (contratos) {
+            if (!contratos.cliente(detalleAlCargar.id)) await contratos.cargar();
+            if (contratos.cliente(detalleAlCargar.id)) contratos.abrirCliente(detalleAlCargar.id);
+        }
     }
 
     // Cambios hechos en las pantallas de RH: se actualiza el inicio
@@ -1596,7 +1634,7 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
             // El botón "Subir plantilla" y los botones del modal los maneja DocumentoController/DocumentoView
             const rhDocumentos = new DocumentoController();
 
-            new PersonalController({
+            const personal = new PersonalController({
                 navegar: (vista) => { window.switchView(vista); },
                 // Cada tipo llena solo las pestañas que tiene su expediente
                 alAbrirExpediente: ({ id, tipo }) => {
@@ -1612,6 +1650,16 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                     rhAsistencia.pintarSemana();   // el resumen semanal lista a los jóvenes activos
                 },
             });
+            modulosDetalle.personal = personal;
+
+            // Página refrescada en un expediente: #rh-expediente=12
+            if (detalleAlCargar?.vista === 'view-rh-expediente') {
+                const id = Number(detalleAlCargar.id);
+                (async () => {
+                    if (!personal.model.obtener(id)) await personal.model.cargar();
+                    if (personal.model.obtener(id)) await personal.mostrarExpediente(id);
+                })().catch(e => console.warn('No se pudo reabrir el expediente:', e));
+            }
         }).catch(error => console.error('⚠️ No se pudo cargar el módulo de Recursos Humanos:', error));
     }
 
@@ -1629,6 +1677,13 @@ console.log(`👤 Sesión iniciada como: ${currentUser.nombre} (${currentUser.ro
                     }
                 },
             }))
+            .then(async (comercial) => {
+                if (!comercial || typeof comercial !== 'object') return;
+                modulosDetalle.comercial = comercial;
+                // Página refrescada en un expediente: #com-cliente=3 / #com-alianza=3
+                if (detalleAlCargar?.vista === 'view-com-clientes-expediente') await comercial.clientes.abrirExpediente(Number(detalleAlCargar.id));
+                if (detalleAlCargar?.vista === 'view-com-alianzas-expediente') await comercial.alianzas.abrirExpediente(Number(detalleAlCargar.id));
+            })
             .catch(error => console.error('⚠️ No se pudo cargar el módulo Comercial:', error));
     }
 

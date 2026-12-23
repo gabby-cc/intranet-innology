@@ -54,5 +54,6 @@ export async function iniciarComercial({ navegar }) {
         },
     });
 
-    return true;
+    // La intranet los usa para volver a abrir un expediente al refrescar la página
+    return { clientes, alianzas };
 }
